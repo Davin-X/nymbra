@@ -260,8 +260,9 @@ Still owed:
 
 1. A larger **conformance corpus** of input → expected screen pairs. Today these
    are assertions in-source rather than fixtures. It may grow; it must not shrink.
-2. Fuzzing at scale. The parser must be total (invariant 3), and is currently
-   fuzzed with ~10⁵ random bytes per run rather than the 10⁶ the roadmap asks for.
+
+The parser must be total (invariant 3) and is fuzzed with ~10⁶ random bytes per
+run.
 
 Written from the specifications, not from another emulator's source. See
 ADR-0001.

@@ -102,16 +102,13 @@ The milestone that makes this a terminal rather than a demo.
 - Viewport scrolling through 10 000 lines of scrollback
 
 **Owed — tracked here rather than quietly dropped**
-- Text **reflow** on resize. Resize preserves content but does not rewrap;
-  moved to M3 deliberately.
-- **Mouse reporting bytes.** The modes are tracked; no reports are sent yet.
 - A **conformance corpus** of ≥ 300 input → expected-screen cases. There are
   roughly 200 emulation assertions today, held in-source.
 - Hand verification of `vim`, `htop`, `less`, `tmux` and `lazygit` on screen.
   Headless CI covers clear, SGR, the alternate screen, wrapping and wide
   characters.
 
-**Evidence:** 1906 checks pass; `--resize-test` proves the shell and the view
+**Evidence:** 1964 checks pass; `--resize-test` proves the shell and the view
 agree on the grid; `Scripts/emulation-checks.sh` drives real shell output through
 the parser, and CI asserts the result without a window.
 
