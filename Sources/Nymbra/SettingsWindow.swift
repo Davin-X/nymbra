@@ -72,6 +72,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         window.title = "Nymbra Settings"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
+        // The panel is painted dark, so system text and controls must be dark-style in light mode too.
+        window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(red: 0.094, green: 0.106, blue: 0.141, alpha: 1.0)  // #181b24
         window.minSize = NSSize(width: 880, height: 620)
         super.init(window: window)

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Settings text is readable: the "Apply in zsh tabs" label was black on the dark
+  panel, and with macOS in light mode so were the headings and the font size.
+
 ## [0.2.0] — 2026-12-01
 
 A pre-release. Ad-hoc signed, not notarized: after the first launch is blocked,
