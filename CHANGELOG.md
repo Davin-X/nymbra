@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `make dmg` builds `build/Nymbra.dmg`, a disk image with the app beside an
   Applications shortcut, using only `hdiutil`. The 0.1.0 release now offers it
   alongside the zip.
+- **Releases build themselves.** Pushing a `v*` tag runs
+  `.github/workflows/release.yml`: it builds the app with the tag's version,
+  writes `Nymbra.dmg`, `Nymbra.zip` and a `.sha256` for each, attaches GitHub
+  build provenance, and publishes the release from the matching changelog
+  section. No Apple certificate is required, and none is used: the app is still
+  unsigned, and `docs/VERIFYING_RELEASES.md` says exactly what can and cannot be
+  checked.
 - **Commands are recorded.** Every command a zsh tab finishes is kept locally
   with the line as typed, its exit status, duration and the folder it ran in:
   the newest 1,000 go to `timeline.json` beside the settings. The search and

@@ -334,9 +334,13 @@ still running with its output intact.
 
 **Done so far:** `Scripts/make-app.sh` assembles `Nymbra.app` from the release
 binary with a generated `Info.plist` and an icon drawn by
-`Scripts/make-icon.swift`; `make app`, `make launch`, `make install` and
-`make dist` are wired up. What remains is everything a *downloaded* copy needs:
-a universal binary, signing, notarisation, and a DMG.
+`Scripts/make-icon.swift`; `make app`, `make launch`, `make install`,
+`make dist` and `make dmg` are wired up. A `v*` tag now builds and publishes the
+DMG and zip with checksums and GitHub build provenance
+(`.github/workflows/release.yml`), and `docs/VERIFYING_RELEASES.md` explains what
+those do and do not prove. What remains is everything Apple's trust chain needs:
+a universal binary, a Developer ID signature, notarisation, usage strings, and
+Homebrew/updater packaging.
 
 **Acceptance:** a fresh Mac downloads the DMG and opens it without a Gatekeeper
 warning.
