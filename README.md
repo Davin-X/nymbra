@@ -110,7 +110,10 @@ Changes apply to open terminals as you make them. **Reset** shows what will chan
 2. Open it and drag **Nymbra** onto the **Applications** shortcut.
 3. Eject the disk image and open Nymbra from Applications.
 
-`Nymbra.zip` on the same page has the same app, if you'd rather unzip it. Each file has a `.sha256` beside it to check the download.
+`Nymbra.zip` on the same page has the same app, if you'd rather unzip it. Each
+file has a `.sha256` beside it, and releases built by the workflow carry a
+provenance attestation; [docs/VERIFYING_RELEASES.md](docs/VERIFYING_RELEASES.md)
+shows how to check both.
 
 ### macOS Gatekeeper (unsigned build)
 

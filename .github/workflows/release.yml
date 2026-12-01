@@ -1,0 +1,139 @@
+name: Release
+
+# Tag pushes only. The tag is created locally, so GitHub shows it as Verified
+# when it is signed; this workflow never creates or moves one.
+on:
+  push:
+    tags: ["v*"]
+  # Recovery path: re-publish an existing tag after the workflow itself is fixed.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to publish, e.g. v0.2.0
+        required: true
+
+permissions:
+  contents: write # gh release create/upload
+  id-token: write # provenance attestation
+  attestations: write
+
+jobs:
+  release:
+    name: build and publish
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      TAG_NAME: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Toolchain
+        run: |
+          swift --version
+          major=$(swift --version 2>&1 | sed -n 's/.*Swift version \([0-9][0-9]*\).*/\1/p' | head -1)
+          if [ "${major:-0}" -lt 6 ]; then
+            echo "::error::Nymbra requires Swift 6 or newer (found: ${major:-unknown})"
+            exit 1
+          fi
+
+      # The bundle's version comes from the tag, and its build number from the
+      # commit count, so there is no second file to keep in step.
+      - name: Build the app, the DMG and the zip
+        run: |
+          set -euo pipefail
+          export NYMBRA_VERSION="${TAG_NAME#v}"
+          make app
+          make dmg
+          make dist
+
+      # Prints the state the download actually ships in. Unsigned is a known,
+      # documented state, not a build failure: signing needs a Developer ID.
+      - name: Report the signature state
+        run: |
+          set -euo pipefail
+          codesign -dv --verbose=2 build/Nymbra.app 2>&1 | tee /tmp/codesign.txt || true
+          if grep -q "not signed at all" /tmp/codesign.txt; then
+            echo "::warning::The app is unsigned. Gatekeeper will block it on first launch."
+          elif grep -q "adhoc" /tmp/codesign.txt; then
+            echo "::warning::The app is ad-hoc signed. Gatekeeper will block it on first launch."
+          else
+            codesign --verify --deep --strict build/Nymbra.app
+            spctl -a -vvv -t exec build/Nymbra.app
+          fi
+
+      - name: Collect the artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          cp build/Nymbra.dmg build/Nymbra.zip release-assets/
+          cd release-assets
+          shasum -a 256 Nymbra.dmg > Nymbra.dmg.sha256
+          shasum -a 256 Nymbra.zip > Nymbra.zip.sha256
+          cat ./*.sha256
+
+      - name: Attest the DMG
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release-assets/Nymbra.dmg
+
+      - name: Attest the zip
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release-assets/Nymbra.zip
+
+      # Kept so a publish failure does not lose the built binaries.
+      - name: Keep the artifacts for this run
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-assets
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${TAG_NAME}"
+          version="${tag#v}"
+          echo "Publishing $tag ($version)"
+
+          changes="$(mktemp)"
+          awk -v ver="$version" '
+            /^## \[/ { if (index($0, "[" ver "]") > 0) { found = 1; next } else if (found) { exit } }
+            found { print }
+          ' CHANGELOG.md > "$changes"
+          if [ ! -s "$changes" ]; then
+            echo "::error::CHANGELOG.md has no section for $version"
+            exit 1
+          fi
+
+          notes="$(mktemp)"
+          {
+            echo "**Download \`Nymbra.dmg\` from Assets below** (Apple Silicon), or \`Nymbra.zip\` if you prefer."
+            echo
+            echo "Not notarized yet: after the first launch is blocked, choose **Open Anyway** in System Settings → Privacy & Security ([help](https://github.com/Davin-X/nymbra#macos-gatekeeper-unsigned-build))."
+            echo
+            echo "<details>"
+            echo "<summary><b>What's new in $version</b></summary>"
+            echo
+            cat "$changes"
+            echo
+            echo "</details>"
+            echo
+            echo "<details>"
+            echo "<summary><b>Verify the download</b></summary>"
+            echo
+            echo "Check the SHA-256 in \`Nymbra.dmg.sha256\`, and the build provenance attestation, as described in [VERIFYING_RELEASES.md](https://github.com/Davin-X/nymbra/blob/main/docs/VERIFYING_RELEASES.md)."
+            echo
+            echo "</details>"
+          } > "$notes"
+
+          gh release create "$tag" --verify-tag --title "Nymbra $version" \
+            --notes-file "$notes" release-assets/* \
+            || gh release upload "$tag" release-assets/* --clobber
