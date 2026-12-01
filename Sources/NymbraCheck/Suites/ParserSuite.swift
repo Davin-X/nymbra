@@ -344,7 +344,12 @@ func parserSuite(_ h: Harness) {
 
     do {
         let t = Recorder()
-        t.feed(Array("caf".utf8) + [0xE9] + Array(" ok".utf8) + [0xC3] + Array("\u{1B}[1m!".utf8))
+        // One byte run at a time: CI's compiler cannot type-check the long `+` chain.
+        t.feed(Array("caf".utf8))
+        t.feed([0xE9])
+        t.feed(Array(" ok".utf8))
+        t.feed([0xC3])
+        t.feed(Array("\u{1B}[1m!".utf8))
         h.equal(t.row(0), "caf\u{FFFD} ok\u{FFFD}!", "a broken character does not eat what follows")
     }
 
