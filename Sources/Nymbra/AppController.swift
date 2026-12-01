@@ -26,8 +26,13 @@ final class AppController: NSObject {
     /// the click that arrives a minute later has nowhere to go.
     private lazy var notifications = NotificationRouter()
 
+    /// The local record of what ran, shared by every window so the history is
+    /// one list rather than one per window.
+    let timeline: CommandTimeline
+
     init(configuration: Configuration) {
         self.configuration = configuration
+        self.timeline = CommandTimeline.load()
         super.init()
     }
 
@@ -87,7 +92,7 @@ final class AppController: NSObject {
 
         let window: TerminalWindow
         do {
-            window = try TerminalWindow(configuration: configuration)
+            window = try TerminalWindow(configuration: configuration, timeline: timeline)
         } catch {
             cannotStartShell(error)
             return nil

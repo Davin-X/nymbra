@@ -23,6 +23,7 @@ help:
 	@echo "make mouse-test  - mouse reporting bytes, asserted headlessly"
 	@echo "make shell-integration-test - a real zsh, reporting what it is doing"
 	@echo "make notify-test - a long command in a background tab, announced"
+	@echo "make timeline-test - a real zsh's commands, recorded and persisted"
 	@echo "make check       - everything CI's check job runs (guard + build + tests + proofs)"
 	@echo "make clean       - remove build output"
 
@@ -145,7 +146,12 @@ shell-integration-test: build
 notify-test: build
 	"$(bin)/Nymbra" --notify-test
 
-check: architecture test pty-test screen-test resize-test window-test tabs-test location-test input-test palette-test find-test settings-test mouse-test shell-integration-test notify-test
+# The command timeline: a real zsh runs, the app records what it says, and the
+# file is read back the way a relaunch would read it.
+timeline-test: build
+	"$(bin)/Nymbra" --timeline-test
+
+check: architecture test pty-test screen-test resize-test window-test tabs-test location-test input-test palette-test find-test settings-test mouse-test shell-integration-test notify-test timeline-test
 
 clean:
 	swift package clean

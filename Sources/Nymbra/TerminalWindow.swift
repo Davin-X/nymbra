@@ -65,6 +65,10 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
 
     private var configuration: Configuration
 
+    /// Where completed commands are recorded, shared by every window. `nil` in
+    /// the proofs that do not care about it, so they never touch a real file.
+    private let timeline: CommandTimeline?
+
     /// The next tab identity to hand out.
     private var nextTabID = TerminalWindow.firstTab.raw + 1
 
@@ -85,8 +89,9 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
     var layout: PaneLayout { tabs[focusedTab]!.layout }
     var focusedPane: PaneID { tabs[focusedTab]!.focusedPane }
 
-    init(configuration: Configuration) throws {
+    init(configuration: Configuration, timeline: CommandTimeline? = nil) throws {
         self.configuration = configuration
+        self.timeline = timeline
         self.focusedTab = TerminalWindow.firstTab
 
         let frame = NSRect(x: 0, y: 0, width: 1000, height: 640)
@@ -879,13 +884,15 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
     /// method at all.
     ///
     /// - Parameters:
-    ///   - status: the exit status, when the shell reported one.
-    ///   - seconds: how long the command took.
-    func commandFinished(in id: TabID, status: Int32?, seconds: Double) {
+    ///   - finished: the exit status, duration and line, when the shell said.
+    func commandFinished(in id: TabID, _ finished: CommandTimer.Finished) {
+        // Recorded whether or not this is worth a notification: the timeline is
+        // the record of what ran, and the threshold is about interrupting.
+        timeline?.record(finished)
         guard let tab = tabs[id] else { return }
         guard let announcement = CommandAttention.announcement(
-            status: status,
-            seconds: seconds,
+            status: finished.status,
+            seconds: finished.seconds,
             threshold: configuration.behaviour.notifyAfterSeconds,
             isWatched: isBeingWatched(id),
             subject: tab.displayName

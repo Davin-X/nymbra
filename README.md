@@ -233,7 +233,7 @@ The full picture, including the threading model and invariants, is in [docs/ARCH
 | M1 | VT emulation, keyboard, scrollback, tabs and splits | ✅ done |
 | M2 | Settings, palettes, select and copy | ✅ done |
 | M3 | Search, reflow, mouse, input methods, synchronized output | ✅ done · Metal renderer next |
-| M4 | Shell integration, notifications, folder-aware titles | 🔨 zsh done · bash, fish and a command timeline next |
+| M4 | Shell integration, notifications, folder-aware titles | 🔨 zsh done · commands recorded · timeline viewer, bash and fish next |
 | M5 | Sessions that outlive the window | planned |
 | M6 | Signed, notarized release and updater | 🔨 bundle and icon done · signing next |
 

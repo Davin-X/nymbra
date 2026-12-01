@@ -45,6 +45,7 @@ and only the part that needs a screen lives in the app.
 | Matching a query against the screen | `NymbraCore/Find.swift` | "Which cells does this highlight cover?" is arithmetic over the grid — and it is decided in cells rather than characters, which is a fact a window cannot tell you and a unit test can |
 | Shell marks, the generated startup files | `NymbraCore/ShellIntegration.swift` | The snippet is text with one right answer, and ADR-0009 is easier to keep than to rediscover |
 | Whether a finished command is worth announcing | `NymbraCore/CommandAttention.swift` | A rule with a right answer, and AppKit in the way of testing it |
+| What ran, when, where, and how it went | `NymbraCore/CommandTimeline.swift` | Search and status filtering are arithmetic over records; the file is JSON like the settings |
 | Application commands and shortcut parsing | `NymbraInput/Commands.swift`, `Shortcut.swift` | One list read by the menu bar *and* the settings window, so they cannot drift |
 | `CGColor` conversion, SGR → colours | `Nymbra/Theme.swift` | The only part that needs a graphics context |
 | Font resolution and metrics | `Nymbra/Fonts.swift` | CoreText, and shared by the grid and the preview so they cannot disagree |
@@ -159,9 +160,10 @@ The command travels in the mark as the line *as typed*, percent-encoded
 expanded and a variable is recorded as it was written — and the shell says so by
 construction. Encoding rather than quoting, because a command is arbitrary bytes:
 a BEL or an ESC in it would end the sequence before the terminal had finished
-reading it. Nothing reads this payload yet; it is the half of the command timeline
-that has to exist before anything can show it, and `--shell-integration-test`
-asserts it against a real zsh in the meantime.
+reading it. `CommandTimer` carries it through to `CommandTimeline`, which records
+the line with the status, duration and starting folder; nothing draws that history
+yet. `--shell-integration-test` asserts the encoding against a real zsh, and
+`--timeline-test` asserts the recording, including the file a relaunch reads.
 
 Marks cross the same delivery queue as screen updates, so `onShellMark` fires on
 the main queue and the rule runs there too. What the decision needs that the shell
@@ -278,6 +280,7 @@ ADR-0001.
 | Emulation, end to end | `--screen-test` feeds real shell output through the parser in CI |
 | Shell integration | Unit tests on the generated files and the parser, plus `--shell-integration-test` against a real zsh |
 | Attention: is a finished command worth announcing, and how long did it take | Unit tests on `CommandAttention`/`CommandTimer`, plus `--notify-test` against a real zsh for the wiring — the decision is pure, the delivery is not testable at all, and both ends of a click are values a test can hand back and forth |
+| The command timeline: what is kept, what a search finds, and that it survives a relaunch | Unit tests on `CommandTimeline` (cap, order, text and folder search, status filter, missing and corrupt files), plus `--timeline-test` against a real zsh for the marks reaching the record and the file being read back |
 | Menu bar | `--menu-test` prints the menu and its key equivalents |
 | Command palette | `--palette-test`, driving it with real key events: a text field's own `keyDown` never sees an arrow while the field is being edited, so the keys have to be sent the way the application sends them |
 | Find: the bar's state, its options, and the highlight under it | The matching is unit-tested on the model (`FindSuite`): the three options, word boundaries, a pattern that does not compile, and a hit measured in cells so a double-width character is not highlighted at half its width. `--find-test` then reads the state back from the bar, presses each of the three switches through its own action, requires all eight controls to be inside the bar — Auto Layout clips too full a bar rather than complaining — and judges the highlight by pixels, off, on, off, because a highlight drawn where the text is then painted over it leaves every value in this table correct and the screen blank. It also renders the same query with the first match current and with the second current, and asserts the two pictures differ — the current match has to look like the current match, and the only way it can is if it is drawn differently from the rest |

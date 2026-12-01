@@ -137,6 +137,12 @@ if CommandLine.arguments.contains("--notify-test") {
     exit(runNotifyTest() ? 0 : 1)
 }
 
+// What ran, how long it took and how it went, recorded locally — asserted
+// against a real zsh so the marks and the record cannot disagree.
+if CommandLine.arguments.contains("--timeline-test") {
+    exit(runTimelineTest() ? 0 : 1)
+}
+
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 
