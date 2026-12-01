@@ -221,6 +221,11 @@ final class TermView: NSView {
         scrollOffset = 0
         scrollRemainder = 0
         onResize?(size)
+        // Reflow moves text between rows: a selection or a match would now point
+        // at something else.
+        selection = nil
+        dragAnchor = nil
+        if findState != nil { findAll() }
         needsDisplay = true
         updateScroller()
     }
@@ -771,8 +776,6 @@ final class TermView: NSView {
         }
     }
 
-    /// Cmd+V. Wrapped in the bracketed-paste guards when the program asked for
-    /// them, so a paste is not read as typing.
     @objc func copySelection(_ sender: Any?) {
         _ = copySelectionToPasteboard()
     }
@@ -781,81 +784,48 @@ final class TermView: NSView {
         selectEverything()
     }
 
+    /// Cmd+V and the menu's Paste.
     @objc func paste(_ sender: Any?) {
-        guard let text = NSPasteboard.general.string(forType: .string) else { return }
-        var bytes = Array(text.utf8)
-        if screen.bracketedPaste {
-            bytes = Array("\u{1B}[200~".utf8) + bytes + Array("\u{1B}[201~".utf8)
-        }
-        let newlinesRemoved = bytes.map { $0 == 0x0A ? 0x0D : $0 }
-        onInput?(newlinesRemoved)
+        pasteFromPasteboard()
     }
 
     // MARK: - Mouse reporting
 
-    /// Convert an NSEvent into xterm mouse-protocol bytes, or nil when the
-    /// event is not a mouse report (or mouse reporting is off).
-    ///
-    /// X10:   ESC [ M Cb Cx Cy        (press only; no release, no motion)
-    /// SGR:   ESC [ < Cb ; Cx ; Cy M  (M = press, m = release)
-    ///
-    /// Coordinates are 0-based grid cells; xterm adds 33 to each byte.
-    /// Button byte: low 3 bits = button (0=left,1=middle,2=right,3=release),
-    /// bit 3 = shift, bit 4 = option, bit 5 = control.
+    /// Convert an NSEvent into mouse-report bytes, or nil when the event is not
+    /// a mouse report (or mouse reporting is off). The encoding is
+    /// `Screen.mouseReport`.
     private func mouseReportBytes(for event: NSEvent) -> [UInt8]? {
         guard screen.mouseMode != .off else { return nil }
 
         let location = convert(event.locationInWindow, from: nil)
         guard let position = cellPosition(at: location) else { return nil }
-        let cx = position.col + 33
-        let cy = position.row + 33
 
-        var button: Int
+        var button = 0
         var isRelease = false
         var isMotion = false
         switch event.type {
-        case .leftMouseDown:   button = 0; isRelease = false; isMotion = false
-        case .leftMouseUp:     button = 0; isRelease = true;  isMotion = false
-        case .rightMouseDown:  button = 2; isRelease = false; isMotion = false
-        case .rightMouseUp:    button = 2; isRelease = true;  isMotion = false
-        case .otherMouseDown:  button = 1; isRelease = false; isMotion = false
-        case .otherMouseUp:    button = 1; isRelease = true;  isMotion = false
-        case .leftMouseDragged:   button = 0; isRelease = false; isMotion = true
-        case .rightMouseDragged:  button = 2; isRelease = false; isMotion = true
-        case .otherMouseDragged:  button = 1; isRelease = false; isMotion = true
-        case .mouseMoved:         button = 3; isRelease = false; isMotion = true
-        case .scrollWheel:
-            button = event.scrollingDeltaY < 0 ? 4 : 5; isRelease = false; isMotion = false
+        case .leftMouseDown:      button = 0
+        case .leftMouseUp:        button = 0; isRelease = true
+        case .rightMouseDown:     button = 2
+        case .rightMouseUp:       button = 2; isRelease = true
+        case .otherMouseDown:     button = 1
+        case .otherMouseUp:       button = 1; isRelease = true
+        case .leftMouseDragged:   button = 0; isMotion = true
+        case .rightMouseDragged:  button = 2; isMotion = true
+        case .otherMouseDragged:  button = 1; isMotion = true
+        case .mouseMoved:         button = 3; isMotion = true
+        case .scrollWheel:        break
         default: return nil
         }
-
-        // Mode gating: click mode has no motion; drag mode has motion only with a
-        // button held (a bare move is not reported).
-        if isMotion {
-            if screen.mouseMode == .click { return nil }
-            if screen.mouseMode == .drag && button == 3 { return nil }
-        }
-
-        var cb = button
-        if isMotion { cb |= 0x40 }
-        if event.modifierFlags.contains(.shift)   { cb |= 0x08 }
-        if event.modifierFlags.contains(.option)  { cb |= 0x10 }
-        if event.modifierFlags.contains(.control) { cb |= 0x20 }
-
-        // Scroll wheel: buttons 4 (up) and 5 (down).
-        if event.type == .scrollWheel {
-            cb = event.scrollingDeltaY < 0 ? 4 : 5
-        }
-
-        switch screen.mouseEncoding {
-        case .x10:
-            // X10 only reports presses (no motion, no release).
-            guard !isRelease, !isMotion else { return nil }
-            return [0x1B, 0x5B, 0x4D, UInt8(cb + 32), UInt8(cx), UInt8(cy)]
-        case .sgr:
-            let marker: UInt8 = isRelease ? 0x6D : 0x4D  // 'm' or 'M'
-            return [0x1B, 0x5B, 0x3C] + Array("\(cb);\(cx);\(cy)".utf8) + [marker]
-        }
+        let isScroll = event.type == .scrollWheel
+        return Screen.mouseReport(
+            mode: screen.mouseMode, encoding: screen.mouseEncoding,
+            button: button, col: position.col, row: position.row,
+            shift: event.modifierFlags.contains(.shift),
+            option: event.modifierFlags.contains(.option),
+            control: event.modifierFlags.contains(.control),
+            isMotion: isMotion, isRelease: isRelease,
+            isScrollWheel: isScroll, scrollDeltaY: isScroll ? Double(event.scrollingDeltaY) : 0)
     }
 
     /// Send a mouse report to the PTY if mouse reporting is enabled.
@@ -1042,11 +1012,7 @@ final class TermView: NSView {
 
     func pasteFromPasteboard() {
         guard let text = NSPasteboard.general.string(forType: .string) else { return }
-        var bytes = Array(text.utf8)
-        if screen.bracketedPaste {
-            bytes = Array("\u{1B}[200~".utf8) + bytes + Array("\u{1B}[201~".utf8)
-        }
-        onInput?(bytes.map { $0 == 0x0A ? 0x0D : $0 })
+        onInput?(screen.pasteBytes(text))
     }
 
     func selectEverything() {

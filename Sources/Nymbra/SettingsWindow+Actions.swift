@@ -172,14 +172,9 @@ extension SettingsWindowController {
         apply(updated)
         preview.configuration = updated
         promptApplyToggle.state = .on
-        onApplyPrompt?(updated)
         for (styleID, card) in promptStyleCards {
             stylePromptCard(card, selected: styleID == id)
         }
-    }
-
-    @objc func applyPromptToCurrentTab(_ sender: NSButton) {
-        onApplyPrompt?(configuration)
     }
 
     @objc func promptStyleApplyToggled(_ sender: NSButton) {

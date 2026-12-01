@@ -154,7 +154,7 @@ func promptStyleSuite(_ h: Harness) {
                  "\(style.rawValue) asks zsh for the working directory")
         h.expect(!prompt.prompt.contains(user) && !prompt.prompt.contains(host),
                  "\(style.rawValue) leaves user and host to zsh")
-        h.expect(prompt.prompt.contains("${__nymbra_branch}") == prompt.usesBranch,
+        h.expect(prompt.prompt.contains("%1v") == prompt.usesBranch,
                  "\(style.rawValue) asks for a branch only when it draws one")
     }
     h.expect(PromptStyle.agnoster.zshPrompt(palette: Palette(preset: .dark))

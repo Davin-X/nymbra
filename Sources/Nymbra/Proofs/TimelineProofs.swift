@@ -22,6 +22,14 @@ func runTimelineTest() -> Bool { // swiftlint:disable:this function_body_length
         .appendingPathComponent("nymbra-timeline-\(getpid())")
     defer { try? fileManager.removeItem(at: root) }
 
+    // The shell's own startup files and history belong in the temporary
+    // directory too, not in the home of whoever runs the test.
+    let previousZDOTDIR = ProcessInfo.processInfo.environment["ZDOTDIR"]
+    setenv("ZDOTDIR", root.path, 1)
+    defer {
+        if let previousZDOTDIR { setenv("ZDOTDIR", previousZDOTDIR, 1) } else { unsetenv("ZDOTDIR") }
+    }
+
     let previous = ProcessInfo.processInfo.environment["NYMBRA_CONFIG"]
     setenv("NYMBRA_CONFIG", root.appendingPathComponent("config.json").path, 1)
     defer {

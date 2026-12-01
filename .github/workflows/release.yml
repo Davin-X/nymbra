@@ -21,7 +21,7 @@ jobs:
   release:
     name: build and publish
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       TAG_NAME: ${{ inputs.tag || github.ref_name }}
     steps:
@@ -40,6 +40,12 @@ jobs:
             exit 1
           fi
 
+      # Nothing is published unless the tagged code passes. The window proofs
+      # can hang, so the step has its own limit.
+      - name: Test
+        run: make check
+        timeout-minutes: 15
+
       # The bundle's version comes from the tag, and its build number from the
       # commit count, so there is no second file to keep in step.
       - name: Build the app, the DMG and the zip
@@ -50,18 +56,16 @@ jobs:
           make dmg
           make dist
 
-      # Prints the state the download actually ships in. Unsigned is a known,
-      # documented state, not a build failure: signing needs a Developer ID.
-      - name: Report the signature state
+      # A broken signature fails the release. Ad-hoc is a known, documented
+      # state: notarizing needs a Developer ID.
+      - name: Check the signature
         run: |
           set -euo pipefail
-          codesign -dv --verbose=2 build/Nymbra.app 2>&1 | tee /tmp/codesign.txt || true
-          if grep -q "not signed at all" /tmp/codesign.txt; then
-            echo "::warning::The app is unsigned. Gatekeeper will block it on first launch."
-          elif grep -q "adhoc" /tmp/codesign.txt; then
+          codesign --verify --deep --strict build/Nymbra.app
+          codesign -dv --verbose=2 build/Nymbra.app 2>&1 | tee /tmp/codesign.txt
+          if grep -q "adhoc" /tmp/codesign.txt; then
             echo "::warning::The app is ad-hoc signed. Gatekeeper will block it on first launch."
           else
-            codesign --verify --deep --strict build/Nymbra.app
             spctl -a -vvv -t exec build/Nymbra.app
           fi
 
@@ -134,6 +138,6 @@ jobs:
             echo "</details>"
           } > "$notes"
 
-          gh release create "$tag" --verify-tag --title "Nymbra $version" \
+          gh release create "$tag" --verify-tag --prerelease --title "Nymbra $version" \
             --notes-file "$notes" release-assets/* \
             || gh release upload "$tag" release-assets/* --clobber

@@ -211,6 +211,132 @@ func configurationSuite(_ h: Harness) {
     h.expect(zshrc.contains("${ZDOTDIR}/nymbra.zsh"),
              "and then the snippet, which is the only part that sends a mark")
 
+    // A real zsh, because it is macOS's /etc/zshrc that moves the history.
+    let home = tempDirectory()
+    defer { try? FileManager.default.removeItem(at: home) }
+    try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    for (userRC, expected) in [("", home.path + "/.zsh_history"),
+                               ("HISTFILE=/tmp/mine", "/tmp/mine")] {
+        try? userRC.write(to: home.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+        let zsh = Process(), output = Pipe()
+        zsh.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        zsh.arguments = ["-i", "-c", "print -r -- $HISTFILE"]
+        zsh.environment = ["HOME": home.path, "ZDOTDIR": generated.path,
+                           "NYMBRA_USER_ZDOTDIR": home.path]
+        zsh.standardInput = FileHandle.nullDevice
+        zsh.standardOutput = output
+        zsh.standardError = FileHandle.nullDevice
+        try? zsh.run()
+        let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        zsh.waitUntilExit()
+        h.equal(printed.split(separator: "\n").last.map(String.init) ?? "", expected,
+                "the history stays in the user's own file")
+    }
+
+    // A real zsh draws each prompt inside and outside a repository.
+    let repo = home.appendingPathComponent("repo")
+    let git = Process()
+    git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+    git.arguments = ["init", "-q", "-b", "a.b|%n)", repo.path]
+    try? git.run()
+    git.waitUntilExit()
+    let commit = Process()
+    commit.executableURL = git.executableURL
+    commit.arguments = ["-C", repo.path, "-c", "user.name=t", "-c", "user.email=t@t.invalid",
+                        "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+                        "commit", "-q", "--allow-empty", "-m", "t"]
+    try? commit.run()
+    commit.waitUntilExit()
+    try? "".write(to: home.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+    func drawn(_ style: PromptStyle, in folder: URL) -> String {
+        var configuration = Configuration()
+        configuration.appearance.promptStyle = style.rawValue
+        configuration.appearance.promptStyleApplied = true
+        let integration = configuration.shellIntegration(in: support, userZDOTDIR: home.path)
+        let zsh = Process(), output = Pipe()
+        zsh.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        zsh.arguments = ["-i", "-c", "for f in $precmd_functions; do $f; done; "
+            + "print -r -- \"${(%%)PROMPT}\""]
+        var environment = integration?.environment ?? [:]
+        environment["HOME"] = home.path
+        environment["NYMBRA_USER_ZDOTDIR"] = home.path
+        zsh.environment = environment
+        zsh.currentDirectoryURL = folder
+        zsh.standardInput = FileHandle.nullDevice
+        zsh.standardOutput = output
+        zsh.standardError = FileHandle.nullDevice
+        try? zsh.run()
+        let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        zsh.waitUntilExit()
+        return printed.replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "",
+                                            options: .regularExpression)
+    }
+    for style in PromptStyle.allCases {
+        let outside = drawn(style, in: home), inside = drawn(style, in: repo)
+        h.expect(outside.hasSuffix(" \n"), "\(style.rawValue) leaves room before the cursor")
+        h.expect(!outside.contains("git:") && !outside.contains("on ") && !outside.contains("› ›")
+                 && !outside.contains("%"), "\(style.rawValue) draws no branch leftovers")
+        if style != .robbyrussell && style != .kali {
+            h.expect(inside.contains("a.b|%n)"), "\(style.rawValue) prints the branch as it is")
+        }
+    }
+
+    // A shell that is already running follows the setting, and gets its own
+    // prompt back when the style is turned off.
+    var live = Configuration()
+    live.behaviour.shellIntegration = true
+    let running = live.shellIntegration(in: support, userZDOTDIR: home.path)
+    try? "PROMPT=\"mine> \"".write(to: home.appendingPathComponent(".zshrc"),
+                                   atomically: true, encoding: .utf8)
+    live.appearance.promptStyle = PromptStyle.robbyrussell.rawValue
+    func quotedPath(_ url: URL) -> String { "'" + url.path + "'" }
+    let on = support.appendingPathComponent("on"), off = support.appendingPathComponent("off")
+    let styleNow = generated.appendingPathComponent("prompt-style.zsh")
+    let offStyle = try? Data(contentsOf: styleNow)
+    live.appearance.promptStyleApplied = true
+    live.updatePromptStyle(in: support)
+    try? FileManager.default.copyItem(at: styleNow, to: on)
+    try? offStyle?.write(to: off)
+    try? offStyle?.write(to: styleNow)
+    let step = "for f in $precmd_functions; do $f >/dev/null; done; print -r -- \"${(%%)PROMPT}\"; "
+    let shell = Process(), shown = Pipe()
+    shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    shell.arguments = ["-i", "-c", step + "cp \(quotedPath(on)) \(quotedPath(styleNow)); " + step
+                       + "cp \(quotedPath(off)) \(quotedPath(styleNow)); " + step]
+    var liveEnvironment = running?.environment ?? [:]
+    liveEnvironment["HOME"] = home.path
+    liveEnvironment["NYMBRA_USER_ZDOTDIR"] = home.path
+    shell.environment = liveEnvironment
+    shell.currentDirectoryURL = home
+    shell.standardInput = FileHandle.nullDevice
+    shell.standardOutput = shown
+    shell.standardError = FileHandle.nullDevice
+    try? shell.run()
+    let seen = String(decoding: shown.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    shell.waitUntilExit()
+    let prompts = seen.replacingOccurrences(of: "\u{1B}(\\[[0-9;]*m|\\]133;[^\u{07}]*\u{07})", with: "",
+                                            options: .regularExpression)
+        .split(separator: "\n").map(String.init)
+    h.expect(prompts.count == 3 && prompts[0] == "mine> " && prompts[1].hasSuffix("➜ ")
+             && prompts[2] == "mine> ",
+             "an open shell takes the style and gives it back: \(prompts)")
+
+    // Someone's own WINCH trap is not replaced.
+    try? "trap 'print mine' WINCH".write(to: home.appendingPathComponent(".zshrc"),
+                                         atomically: true, encoding: .utf8)
+    let trapped = Process(), traps = Pipe()
+    trapped.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    trapped.arguments = ["-i", "-c", "trap; print -r -- ${+functions[TRAPWINCH]}"]
+    trapped.environment = liveEnvironment
+    trapped.standardInput = FileHandle.nullDevice
+    trapped.standardOutput = traps
+    trapped.standardError = FileHandle.nullDevice
+    try? trapped.run()
+    let listed = String(decoding: traps.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    trapped.waitUntilExit()
+    h.expect(listed.contains("'print mine' WINCH") && listed.hasSuffix("0\n"),
+             "the person's own WINCH trap stays: \(listed)")
+
     // A prompt is its own reason to generate the files. It must not drag the
     // command marks along: wanting a nicer prompt is not consent to be tracked.
     var prompted = Configuration()
@@ -218,11 +344,12 @@ func configurationSuite(_ h: Harness) {
     prompted.appearance.promptStyleApplied = true
     let promptOnly = prompted.shellIntegration(in: support, userZDOTDIR: "/tmp/user")
     h.expect(promptOnly != nil, "an applied prompt generates an integration with the marks off")
-    h.expect(promptOnly?.environment["NYMBRA_PROMPT"]?.contains("❯") == true,
-             "the chosen prompt reaches the shell in its environment")
+    let styleFile = generated.appendingPathComponent("prompt-style.zsh")
+    h.expect((try? String(contentsOf: styleFile, encoding: .utf8))?.contains("❯") == true,
+             "the chosen prompt reaches the shell in its style file")
     let promptSnippet = (try? String(contentsOf: generated.appendingPathComponent("nymbra.zsh"),
                                      encoding: .utf8)) ?? ""
-    h.expect(promptSnippet.contains("PROMPT=$NYMBRA_PROMPT"),
+    h.expect(promptSnippet.contains("PROMPT=$__nymbra_style_prompt"),
              "and the snippet installs it")
     h.expect(!promptSnippet.contains("]133;A"),
              "with the marks off, no prompt mark is sent")

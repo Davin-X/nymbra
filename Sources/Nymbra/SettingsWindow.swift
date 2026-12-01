@@ -49,13 +49,9 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     let galleryRevertButton = NSButton(title: "Revert", target: nil, action: nil)
     var colourWells: [String: NSColorWell] = [:]
     var promptStyleCards: [String: NSButton] = [:]
-    let promptApplyToggle = NSButton(checkboxWithTitle: "Apply in new zsh tabs",
+    let promptApplyToggle = NSButton(checkboxWithTitle: "Apply in zsh tabs",
                                              target: nil,
                                              action: nil)
-    /// Called when the person asks for the chosen prompt in the tabs that are
-    /// already open. Settings cannot reach the terminals itself, so the
-    /// application installs this.
-    var onApplyPrompt: ((Configuration) -> Void)?
     var shortcutFields: [Command: ShortcutCaptureButton] = [:]
     let shortcutWarning = NSTextField(labelWithString: "")
     var shortcutMonitor: Any?
@@ -196,7 +192,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         }
 
         // Sidebar bottom: version + settings file link
-        let versionLabel = NSTextField(labelWithString: "Nymbra · pre-alpha")
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        let versionLabel = NSTextField(labelWithString: "Nymbra · \(version ?? "development")")
         versionLabel.font = .systemFont(ofSize: 14)
         versionLabel.textColor = NSColor(red: 0.612, green: 0.643, blue: 0.714, alpha: 1.0)  // #9ca4b6
         let settingsFileButton = NSButton(title: "Show settings file ↗", target: self, action: #selector(revealSettingsFile(_:)))

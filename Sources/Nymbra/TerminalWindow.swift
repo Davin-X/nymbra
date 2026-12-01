@@ -177,9 +177,8 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
         tabBar.onMenu = { [weak self] id, point in self?.showTabMenu(for: id, at: point) }
         tabBar.onAttention = { [weak self] in self?.showAttentionMenu() }
 
-        // Double-clicking the strip toggles the window between its resting size
-        // and a zoomed one, so the top bar is a quick handle for making room and
-        // getting it back.
+        // Double-clicking any of the bars above the terminal toggles the window
+        // between its resting size and a zoomed one.
         //
         // A local monitor rather than a gesture recognizer: the strip is a scroll
         // view, and a recognizer on its ancestor never sees a click that lands in
@@ -187,11 +186,10 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
         // monitor sees the event before any of those views get it.
         doubleClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) {
             [weak self] event in
-            guard let self, event.window === self.window, event.clickCount == 2 else {
+            guard let self, event.window === self.window, event.clickCount == 2,
+                  self.zoomsOnDoubleClick(at: event.locationInWindow) else {
                 return event
             }
-            let point = self.tabBar.convert(event.locationInWindow, from: nil)
-            guard self.tabBar.bounds.contains(point) else { return event }
             self.window.zoom(nil)
             return nil
         }
@@ -208,6 +206,13 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
         // everything printed after it does not.
         contentView.layoutSubtreeIfNeeded()
         selectTab(first)
+    }
+
+    /// Whether a double-click here is on the title bar, the tab strip or the
+    /// path bar. Buttons, the traffic lights among them, keep their clicks.
+    func zoomsOnDoubleClick(at point: NSPoint) -> Bool {
+        guard point.y >= paneHost.convert(paneHost.bounds, to: nil).maxY else { return false }
+        return !(contentView.superview?.hitTest(point) is NSButton)
     }
 
     /// Put a tab in the strip and wire the back-reference.
@@ -656,6 +661,10 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
         tabs[focusedTab]?.moveDivider(divider, to: position)
     }
 
+    func redrawPrompts() {
+        for tab in tabs.values { for pane in tab.panes.values { pane.terminal.redrawPrompt() } }
+    }
+
     func apply(_ configuration: Configuration) {
         self.configuration = configuration
         for tab in tabs.values { tab.apply(configuration) }
@@ -747,13 +756,6 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
     private func updateNewTabTooltip() {
         tabBar.newTabShortcut = Command.shortcut(for: .newTab,
                                                  overrides: configuration.keyboard.overrides)?.display
-    }
-
-    /// Tell already-running shells about a new prompt. Font and theme changes
-    /// travel through `apply` above; a prompt is a shell variable, so it needs
-    /// a command instead.
-    func applyPromptStyle(_ configuration: Configuration) {
-        for tab in tabs.values { tab.applyPromptStyle(configuration) }
     }
 
     // MARK: - Unread

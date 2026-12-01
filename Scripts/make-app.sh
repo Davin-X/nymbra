@@ -3,10 +3,9 @@
 # Assemble Nymbra.app: a real bundle, so the application can be launched from
 # Finder, kept in the Dock, dragged to /Applications and handed to someone else.
 #
-# Nothing here is signed or notarised — that needs a Developer ID and belongs to
-# M6 proper. An unsigned bundle runs happily when it was built locally; what it
-# cannot do is survive a download from the internet without Gatekeeper's
-# quarantine prompt.
+# The bundle is ad-hoc signed so that it verifies as complete. It is not
+# notarised — that needs a Developer ID and belongs to M6 proper — so a download
+# from the internet still meets Gatekeeper's quarantine prompt.
 
 set -euo pipefail
 
@@ -16,7 +15,7 @@ CONTENTS="$APP/Contents"
 IDENTIFIER="io.nymbra.terminal"
 # The release workflow passes the tag's version; a local build gets the version
 # in this file. One source for the bundle's version, not two that can disagree.
-VERSION="${NYMBRA_VERSION:-0.1.0}"
+VERSION="${NYMBRA_VERSION:-0.2.0}"
 MINIMUM_MACOS="11.0"
 
 # The build number is the commit count: it only ever goes up, and there is no
@@ -89,6 +88,12 @@ xattr -cr "$APP" 2>/dev/null || true
 # A malformed plist makes a bundle silently unlaunchable, so lint it: the check
 # costs a fraction of a second and the failure it prevents is bewildering.
 plutil -lint "$CONTENTS/Info.plist" >/dev/null
+
+# Signed after everything is in place, helper first: a later change to the
+# bundle would break the signature.
+codesign --force --sign - "$CONTENTS/MacOS/NymbraSpawn"
+codesign --force --sign - "$APP"
+codesign --verify --deep --strict "$APP"
 
 # Nudge Finder and the Dock to pick up the icon rather than a stale cache.
 touch "$APP"

@@ -72,10 +72,12 @@ public final class Screen {
     /// encoding here means `--mouse-test` can check every mode and encoding with
     /// nothing but integers.
     ///
-    /// X10:   ESC [ M Cb Cx Cy        (press only; no release, no motion)
-    /// SGR:   ESC [ < Cb ; Cx ; Cy M  (M = press/motion, m = release)
+    /// Legacy: ESC [ M Cb Cx Cy, one byte each, offset by 32; a release is
+    ///         button 3, and cells past 223 do not fit.
+    /// SGR:    ESC [ < Cb ; Cx ; Cy M  (M = press/motion, m = release)
     ///
-    /// Coordinates are 0-based grid cells; xterm adds 33 to each byte.
+    /// `button` is 0 left, 1 middle, 2 right, 3 none. `col` and `row` are
+    /// 0-based; the protocol counts from 1.
     public static func mouseReport(mode: MouseMode, encoding: MouseEncoding,
                                   button: Int, col: Int, row: Int,
                                   shift: Bool = false, option: Bool = false,
@@ -88,25 +90,37 @@ public final class Screen {
             if mode == .drag && button == 3 { return nil }
         }
 
-        let cx = col + 33
-        let cy = row + 33
         var cb = button
-        if isMotion { cb |= 0x40 }
-        if shift { cb |= 0x08 }
-        if option { cb |= 0x10 }
-        if control { cb |= 0x20 }
         if isScrollWheel {
-            cb = scrollDeltaY < 0 ? 4 : 5
+            // A sideways scroll has no vertical direction to report.
+            guard scrollDeltaY != 0 else { return nil }
+            cb = scrollDeltaY > 0 ? 64 : 65
         }
+        if isMotion { cb |= 32 }
+        if shift { cb |= 4 }
+        if option { cb |= 8 }
+        if control { cb |= 16 }
 
         switch encoding {
         case .x10:
-            guard !isRelease, !isMotion else { return nil }
-            return [0x1B, 0x5B, 0x4D, UInt8(cb + 32), UInt8(cx), UInt8(cy)]
+            guard col < 223, row < 223 else { return nil }
+            if isRelease { cb = (cb & ~3) | 3 }
+            return [0x1B, 0x5B, 0x4D, UInt8(cb + 32), UInt8(col + 33), UInt8(row + 33)]
         case .sgr:
             let marker: UInt8 = isRelease ? 0x6D : 0x4D  // 'm' or 'M'
-            return [0x1B, 0x5B, 0x3C] + Array("\(cb);\(cx);\(cy)".utf8) + [marker]
+            return [0x1B, 0x5B, 0x3C] + Array("\(cb);\(col + 1);\(row + 1)".utf8) + [marker]
         }
+    }
+
+    /// What a paste sends: each line break as one Return, inside the
+    /// bracketed-paste marks when the program asked for them.
+    public func pasteBytes(_ text: String) -> [UInt8] {
+        let bytes = Array(text.replacingOccurrences(of: "\r\n", with: "\r")
+            .replacingOccurrences(of: "\n", with: "\r").utf8)
+        guard bracketedPaste else { return bytes }
+        // An ESC in the text could close the bracket early, and what follows
+        // would then run as if it were typed.
+        return Array("\u{1B}[200~".utf8) + bytes.filter { $0 != 0x1B } + Array("\u{1B}[201~".utf8)
     }
 
     /// The character sets selectable with `ESC ( x` / `ESC ) x`.
@@ -147,6 +161,8 @@ public final class Screen {
     /// Preferred over asking the OS, because it is the only answer that is right
     /// inside `ssh`: the remote shell says where it is, the local process can't.
     public var reportedDirectory: String?
+    /// The machine that report named; empty when it named none.
+    public var reportedHost = ""
 
     public private(set) var altScreenActive = false
     /// DEC mode 2026: the program is in the middle of a frame. The renderer
@@ -259,11 +275,13 @@ public final class Screen {
         cursor.pendingWrap = false
         cursor.col = 0
         let before = cursor.row
+        // On the bottom row the screen scrolls and the cursor stays put.
+        let scrolls = before == scrollBottom
         lineFeed()
         // The row we landed on is a continuation of the one above: that is what
         // makes it a soft wrap, and it is the only thing that lets reflow know
         // which rows were broken by the terminal rather than by a newline.
-        if cursor.row >= 0 && cursor.row < rows && cursor.row != before {
+        if cursor.row >= 0 && cursor.row < rows && (cursor.row != before || scrolls) {
             softWrapped[cursor.row] = true
         }
     }
@@ -904,71 +922,37 @@ public final class Screen {
     /// Resize, preserving content. Soft-wrapped lines are reflowed into the new
     /// width; a line that was broken by the terminal itself is joined or split as
     /// the width demands, and a line that came from an explicit newline is not.
+    /// Rows that no longer fit leave at the top, into the scrollback.
     public func resize(rows newRows: Int, cols newCols: Int) {
         let r = max(1, newRows)
         let c = max(1, newCols)
         guard r != rows || c != cols else { return }
 
         if altScreenActive {
+            // The saved primary screen has to follow, or leaving the alternate
+            // screen brings back a grid of the old size.
+            if !savedPrimaryGrid.isEmpty {
+                // shortcut: modes 47/1047 save no cursor, and the alternate
+                // program's own DECSC shares this slot; use a per-screen saved
+                // cursor if that bites.
+                let primary = reflowPrimary(savedPrimaryGrid, savedPrimarySoftWrapped,
+                                            cursor: savedState?.cursor, rows: r, cols: c)
+                savedPrimaryGrid = primary.grid
+                savedPrimarySoftWrapped = primary.soft
+                savedState?.cursor = primary.cursor
+            }
             // An application owns the alt screen and reacts to SIGWINCH itself;
             // preserving its content verbatim is what it expects.
             resizeSimple(rows: r, cols: c)
             return
         }
 
-        // Collect the primary screen as logical lines. A row whose
-        // `softWrapped` is set is a continuation of the line above it, so the
-        // logical line runs through it; a row that is not soft-wrapped starts a
-        // new one. Trailing blanks are trimmed only from the last row of each
-        // logical line, since the earlier rows were filled by the terminal.
-        var logicalLines: [[Cell]] = []
-        var current: [Cell] = []
-        for row in 0..<rows {
-            if row > 0 && !softWrapped[row] && !current.isEmpty {
-                while !current.isEmpty, current.last!.content == .empty,
-                      !current.last!.isWideContinuation {
-                    current.removeLast()
-                }
-                logicalLines.append(current)
-                current = []
-            }
-            current.append(contentsOf: Array(grid[(row * cols)..<((row + 1) * cols)]))
-        }
-        if !current.isEmpty {
-            while !current.isEmpty, current.last!.content == .empty,
-                  !current.last!.isWideContinuation {
-                current.removeLast()
-            }
-            logicalLines.append(current)
-        }
-        if logicalLines.isEmpty { logicalLines.append([]) }
-        // Reflow each logical line into the new width.
-        var newGrid = [Cell](repeating: Cell(), count: r * c)
-        var newSoft = Array(repeating: false, count: r)
-        var row = 0
-        for line in logicalLines {
-            if row >= r { break }
-            let (rows, soft) = reflow(line, into: c)
-            for (i, cells) in rows.enumerated() {
-                if row + i >= r { break }
-                for (col, cell) in cells.enumerated() {
-                    if col < c { newGrid[(row + i) * c + col] = cell }
-                }
-                newSoft[row + i] = (i > 0) && soft[i]
-            }
-            row += rows.count
-        }
-
-        grid = newGrid
-        softWrapped = newSoft
+        let primary = reflowPrimary(grid, softWrapped, cursor: cursor, rows: r, cols: c)
+        grid = primary.grid
+        softWrapped = primary.soft
+        cursor = primary.cursor
         rows = r
         cols = c
-
-        // Cursor: preserve the logical line and offset as best we can. A full
-        // mapping is owed; for now, clamp, which matches the previous behaviour.
-        cursor.row = min(cursor.row, r - 1)
-        cursor.col = min(cursor.col, c - 1)
-        cursor.pendingWrap = false
 
         var stops = Array(tabStops.prefix(c))
         if stops.count < c { stops.append(contentsOf: Array(repeating: false, count: c - stops.count)) }
@@ -982,21 +966,79 @@ public final class Screen {
         // region sets it again after SIGWINCH.
         scrollTop = 0
         scrollBottom = r - 1
-        cursor.row = min(cursor.row, r - 1)
-        cursor.col = min(cursor.col, c - 1)
-        cursor.pendingWrap = false
+    }
 
-        // Reflow the scrollback too: each entry is one hard line, so it is
-        // padded or trimmed to the new width rather than joined.
-        for i in scrollback.indices {
-            var line = scrollback[i]
-            if line.count < c {
-                line.append(contentsOf: Array(repeating: Cell(), count: c - line.count))
-            } else if line.count > c {
-                line = Array(line.prefix(c))
+    /// Lay a primary screen of the current size out again at `r` by `c`, keeping
+    /// the cursor on the same character. Rows that do not fit above it go into
+    /// the scrollback. Without a cursor, the last line of text is kept in view.
+    private func reflowPrimary(_ old: [Cell], _ oldSoft: [Bool], cursor oldCursor: Cursor?,
+                               rows r: Int, cols c: Int)
+        -> (grid: [Cell], soft: [Bool], cursor: Cursor) {
+        func isEmpty(_ cell: Cell) -> Bool { cell.content == .empty && !cell.isWideContinuation }
+        let lastText = old.lastIndex { !isEmpty($0) }.map { $0 / cols } ?? 0
+        var cursor = oldCursor ?? Cursor()
+        if oldCursor == nil { cursor.row = lastText }
+        let cursorRow = min(cursor.row, rows - 1)
+
+        // Collect logical lines. A row marked soft-wrapped continues the line
+        // above it; any other row starts a new one.
+        var lines: [[Cell]] = []
+        var cursorLine = 0
+        var cursorOffset = 0
+        for row in 0..<rows {
+            if row == 0 || !oldSoft[row] { lines.append([]) }
+            if row == cursorRow {
+                cursorLine = lines.count - 1
+                // A pending wrap means the cursor is past the last column.
+                cursorOffset = lines[cursorLine].count + min(cursor.col, cols - 1)
+                    + (cursor.pendingWrap ? 1 : 0)
             }
-            scrollback[i] = line
+            lines[lines.count - 1].append(contentsOf: old[(row * cols)..<((row + 1) * cols)])
         }
+        // Trailing blanks go, but never from in front of the cursor.
+        for index in lines.indices {
+            let keep = index == cursorLine ? cursorOffset : 0
+            while lines[index].count > keep, let last = lines[index].last, isEmpty(last) {
+                lines[index].removeLast()
+            }
+        }
+        // Unused rows below everything are not lines worth keeping.
+        while lines.count > cursorLine + 1, lines[lines.count - 1].isEmpty { lines.removeLast() }
+
+        // shortcut: the blank left where a wide character did not fit at the old
+        // edge is joined in as a space; mark such cells if that shows.
+        var laidOut: [[Cell]] = []
+        var soft: [Bool] = []
+        var newRow = 0
+        var newCol = 0
+        for (index, line) in lines.enumerated() {
+            let result = reflow(line, into: c, tracking: index == cursorLine ? cursorOffset : nil)
+            if let position = result.position {
+                newRow = laidOut.count + position.row
+                newCol = position.col
+            }
+            laidOut.append(contentsOf: result.rows)
+            soft.append(contentsOf: result.soft)
+        }
+
+        let pending = newCol >= c
+        if pending { newCol = c - 1 }
+        let lastUsed = laidOut.lastIndex { $0.contains { !isEmpty($0) } } ?? 0
+        let overflow = min(max(0, max(newRow, lastUsed) + 1 - r), newRow)
+        for line in laidOut.prefix(overflow) {
+            scrollback.append(line, limit: scrollbackLimit)
+        }
+
+        var grid = [Cell](repeating: Cell(), count: r * c)
+        var newSoft = Array(repeating: false, count: r)
+        for (row, line) in laidOut.dropFirst(overflow).prefix(r).enumerated() {
+            grid.replaceSubrange((row * c)..<((row + 1) * c), with: line.prefix(c))
+            newSoft[row] = row > 0 && soft[overflow + row]
+        }
+        cursor.row = min(newRow - overflow, r - 1)
+        cursor.col = newCol
+        cursor.pendingWrap = pending
+        return (grid, newSoft, cursor)
     }
 
     /// The old resize: preserve what fits, trim the rest. Used for the alt screen,
@@ -1041,12 +1083,21 @@ public final class Screen {
     }
 
     /// Reflow one logical line's cells into `width` columns.
-    private func reflow(_ cells: [Cell], into width: Int) -> (rows: [[Cell]], soft: [Bool]) {
+    /// `position` is where the source cell at `tracking` landed; an index past
+    /// the end counts on from there, and a column equal to `width` means "after
+    /// the last column".
+    private func reflow(_ cells: [Cell], into width: Int, tracking: Int?)
+        -> (rows: [[Cell]], soft: [Bool], position: (row: Int, col: Int)?) {
         let w = max(1, width)
         var rows: [[Cell]] = [[]]
         var soft: [Bool] = [false]
         var col = 0
-        for cell in cells where !cell.isWideContinuation {
+        var position: (row: Int, col: Int)?
+        for (index, cell) in cells.enumerated() {
+            if cell.isWideContinuation {
+                if index == tracking { position = (rows.count - 1, max(0, col - 1)) }
+                continue
+            }
             let cw = max(1, Screen.displayWidth(of: cell.scalarOrBlank))
             if col + cw > w {
                 while rows[rows.count - 1].count < w { rows[rows.count - 1].append(Cell()) }
@@ -1058,6 +1109,7 @@ public final class Screen {
                 // A cell wider than the whole line: drop it rather than corrupt the grid.
                 continue
             }
+            if index == tracking { position = (rows.count - 1, col) }
             rows[rows.count - 1].append(cell)
             if cw == 2 {
                 rows[rows.count - 1].append(Cell(content: .empty, attributes: cell.attributes, isWideContinuation: true))
@@ -1069,7 +1121,20 @@ public final class Screen {
             }
         }
         while rows[rows.count - 1].count < w { rows[rows.count - 1].append(Cell()) }
-        return (rows, soft)
+        if let tracking, tracking >= cells.count {
+            var past = col + tracking - cells.count
+            var row = rows.count - 1
+            while past > w {
+                past -= w
+                row += 1
+            }
+            while rows.count <= row {
+                rows.append(Array(repeating: Cell(), count: w))
+                soft.append(true)
+            }
+            position = (row, past)
+        }
+        return (rows, soft, position)
     }
 
     // MARK: - Reading

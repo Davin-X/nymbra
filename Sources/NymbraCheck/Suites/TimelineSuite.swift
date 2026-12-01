@@ -26,6 +26,8 @@ func timelineSuite(_ h: Harness) {
     h.expect(timeline.record(finished("  \n", status: 0, seconds: 1, directory: "/tmp")) == nil,
              "a bare Return is not a command worth keeping")
     h.expect(timeline.records.isEmpty, "and it is not recorded")
+    h.expect(timeline.record(finished(" export TOKEN=x", status: 0, seconds: 1, directory: "/tmp")) == nil,
+             "a command typed after a space is kept out of the history")
     h.expect(timeline.record(finished("make", status: 1, seconds: 4, directory: "~/src")) != nil,
              "a real command is recorded")
 

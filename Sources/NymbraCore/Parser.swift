@@ -59,6 +59,8 @@ public final class Parser {
     private var params = ParamBuilder()
     private var stringBuffer: [UInt8] = []
     private var utf8: [UInt8] = []
+    /// An `OSC` longer than this is consumed to its end but not acted on.
+    private static let stringLimit = 64 * 1024
 
     public init(screen: Screen) {
         self.screen = screen
@@ -77,25 +79,34 @@ public final class Parser {
     // MARK: - State machine
 
     private func advance(_ byte: UInt8) {
+        // Only a continuation byte may follow a lead byte. Anything else ends the
+        // broken character and is then read normally.
+        if !utf8.isEmpty, byte & 0xC0 != 0x80 { flushUTF8() }
+
         if byte == 0x1B {
             handleEscape()
             return
         }
 
         if byte < 0x20 || byte == 0x7F {
+            if byte == 0x18 || byte == 0x1A {   // CAN / SUB abort any sequence
+                stringBuffer.removeAll()
+                collectClear()
+                state = .ground
+                return
+            }
             switch state {
             case .oscString:
-                if byte == 0x07 { dispatchString() }
-                return                       // other C0 bytes are payload
+                if byte == 0x07 { dispatchString(); return }
+                // No title or path holds a newline, so this `ESC ]` was stray. Give
+                // up on it, or it would swallow all the output that follows.
+                guard byte == 0x0A else { return }
+                stringBuffer.removeAll()
+                state = .ground
             case .dcsPassthrough, .sosPmApcString:
                 return                       // payload, not executable
             default:
                 break
-            }
-            if byte == 0x18 || byte == 0x1A {   // CAN / SUB abort any sequence
-                collectClear()
-                state = .ground
-                return
             }
             execute(byte)
             return
@@ -113,7 +124,9 @@ public final class Parser {
                 state = .ground
             }
         case .csiEntry, .csiParam, .csiIntermediate, .csiIgnore: csi(byte)
-        case .oscString: stringBuffer.append(byte)
+        case .oscString:
+            // One byte past the limit marks the string as too long to dispatch.
+            if stringBuffer.count <= Parser.stringLimit { stringBuffer.append(byte) }
         case .oscStringEscape: oscEscape(byte)
         case .dcsEntry, .dcsParam, .dcsIntermediate, .dcsPassthrough, .dcsIgnore: dcs(byte)
         case .dcsPassthroughEscape:
@@ -345,6 +358,13 @@ public final class Parser {
             return
         }
         guard intermediates.isEmpty else { return }
+        // A marker makes it a different sequence (`CSI > 4 ; 2 m` is not SGR), so
+        // only the marked forms handled below get through.
+        switch (privateMarkers.first, final) {
+        case (nil, _), (0x3E, 0x63): break                              // plain, CSI > c
+        case (0x3F, 0x4A), (0x3F, 0x4B), (0x3F, 0x68), (0x3F, 0x6C), (0x3F, 0x6E): break  // ?J ?K ?h ?l ?n
+        default: return
+        }
 
         switch final {
         case 0x40: screen.insertChars(value(0, 1))                              // ICH
@@ -358,7 +378,7 @@ public final class Parser {
         case 0x48, 0x66:                                                        // CUP, HVP
             screen.setCursorPosition(row: value(0, 1), col: value(1, 1))
         case 0x49:                                                              // CHT
-            for _ in 0..<value(0, 1) { screen.tab() }
+            for _ in 0..<min(value(0, 1), screen.cols) { screen.tab() }
         case 0x4A: screen.eraseInDisplay(value(0, 0))                           // ED
         case 0x4B: screen.eraseInLine(value(0, 0))                              // EL
         case 0x4C: screen.insertLines(value(0, 1))                              // IL
@@ -368,10 +388,11 @@ public final class Parser {
         case 0x54: screen.scrollDown(value(0, 1))                               // SD
         case 0x58: screen.eraseChars(value(0, 1))                               // ECH
         case 0x5A:                                                              // CBT
-            for _ in 0..<value(0, 1) { screen.backTab() }
+            for _ in 0..<min(value(0, 1), screen.cols) { screen.backTab() }
         case 0x60: screen.setColumn(value(0, 1))                                // HPA
         case 0x61: screen.cursorForward(value(0, 1))                            // HPR
-        case 0x63: reportDeviceAttributes(private: isPrivate)                   // DA
+        case 0x63:                                                              // DA
+            if value(0, 0) == 0 { reportDeviceAttributes(secondary: !privateMarkers.isEmpty) }
         case 0x64: screen.setRow(value(0, 1))                                   // VPA
         case 0x65: screen.cursorDown(value(0, 1))                               // VPR
         case 0x67: screen.clearTabStop(value(0, 0))                             // TBC
@@ -394,13 +415,13 @@ public final class Parser {
 
     // MARK: - Reports
 
-    private func reportDeviceAttributes(private isPrivate: Bool) {
+    private func reportDeviceAttributes(secondary: Bool) {
         // Advertised deliberately modestly: we claim VT100 + advanced video,
         // not the full xterm capability set. Honesty here costs nothing and
         // avoids programs enabling protocols we do not implement.
-        respond(isPrivate
-            ? [0x1B, 0x5B, 0x3F, 0x31, 0x3B, 0x32, 0x63]                          // ESC [ ? 1 ; 2 c
-            : [0x1B, 0x5B, 0x3E, 0x31, 0x3B, 0x30, 0x3B, 0x30, 0x63])             // ESC [ > 1 ; 0 ; 0 c
+        respond(secondary
+            ? [0x1B, 0x5B, 0x3E, 0x31, 0x3B, 0x30, 0x3B, 0x30, 0x63]              // ESC [ > 1 ; 0 ; 0 c
+            : [0x1B, 0x5B, 0x3F, 0x31, 0x3B, 0x32, 0x63])                         // ESC [ ? 1 ; 2 c
     }
 
     private func reportStatus(private isPrivate: Bool, request: Int) {
@@ -432,20 +453,25 @@ public final class Parser {
         // Everything is `Ps ; Pt`. We act on the title, the working directory
         // and the shell marks, and deliberately ignore the rest: no clipboard
         // writes (OSC 52), no colour changes (OSC 4/10), no hyperlinks yet (OSC 8).
+        guard stringBuffer.count <= Parser.stringLimit else { return }
         guard let separator = stringBuffer.firstIndex(of: 0x3B) else { return }
         let command = String(decoding: stringBuffer[..<separator], as: UTF8.self)
         let payload = String(decoding: stringBuffer[stringBuffer.index(after: separator)...], as: UTF8.self)
         switch command {
         case "0", "2": screen.title = payload
-        case "7": if let path = Self.directory(fromOSC7: payload) { screen.reportedDirectory = path }
+        case "7":
+            if let path = Self.directory(fromOSC7: payload) {
+                screen.reportedDirectory = path
+                screen.reportedHost = String(payload.dropFirst("file://".count).prefix { $0 != "/" })
+            }
         case "133": shellMark(payload)
         default: break
         }
     }
 
     /// `OSC 7 ; file://host/path` — the shell saying where it is. The path is
-    /// percent-encoded; the host is ignored (the path is shown either way, and
-    /// a remote host's path is still the right thing to show for that shell).
+    /// percent-encoded; the host is kept apart, so that a remote shell's folder
+    /// can be dropped once that shell has gone.
     /// Anything that is not a `file:` URL with an absolute path is dropped.
     static func directory(fromOSC7 payload: String) -> String? {
         guard payload.hasPrefix("file://") else { return nil }
@@ -503,9 +529,8 @@ public final class Parser {
 
     private func flushUTF8() {
         guard !utf8.isEmpty else { return }
-        let bytes = utf8
         utf8.removeAll()
-        screen.put(Parser.decode(bytes) ?? "\u{FFFD}")
+        screen.put("\u{FFFD}")
     }
 
     private static func utf8Length(_ first: UInt8) -> Int {

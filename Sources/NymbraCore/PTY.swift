@@ -187,7 +187,8 @@ private func childEnvironment(directory: String, extra: [String: String]) -> [St
     var environment = ProcessInfo.processInfo.environment
     environment["TERM"] = "xterm-256color"
     environment["COLORTERM"] = "truecolor"
-    environment["LANG"] = "en_US.UTF-8"
+    // An app opened from Finder has no LANG, and without one non-ASCII text breaks.
+    if environment["LANG"] == nil { environment["LANG"] = "en_US.UTF-8" }
     // `PWD` has to agree with where the child actually is: shells trust it for
     // `cd -` and for their prompt, and an inherited value naming a different
     // directory is a lie the child cannot detect.
@@ -226,10 +227,19 @@ private final class CStringVector {
     }
 }
 
-/// Write bytes to the shell.
+/// Write all of `bytes` to the shell, blocking until it has taken them.
 public func ptyWrite(_ fd: Int32, _ bytes: [UInt8]) {
-    guard !bytes.isEmpty else { return }
-    _ = bytes.withUnsafeBufferPointer { write(fd, $0.baseAddress, $0.count) }
+    bytes.withUnsafeBufferPointer { buffer in
+        var sent = 0
+        while sent < buffer.count {
+            let count = write(fd, buffer.baseAddress! + sent, buffer.count - sent)
+            if count > 0 {
+                sent += count
+            } else if errno != EINTR {
+                return
+            }
+        }
+    }
 }
 
 /// Inform the shell that the window changed size.
