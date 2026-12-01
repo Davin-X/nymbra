@@ -91,14 +91,12 @@ public final class Screen {
         let cx = col + 33
         let cy = row + 33
         var cb = button
-        var pressed = !isRelease
         if isMotion { cb |= 0x40 }
         if shift { cb |= 0x08 }
         if option { cb |= 0x10 }
         if control { cb |= 0x20 }
         if isScrollWheel {
             cb = scrollDeltaY < 0 ? 4 : 5
-            pressed = true
         }
 
         switch encoding {

@@ -12,6 +12,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `make dmg` builds `build/Nymbra.dmg`, a disk image with the app beside an
   Applications shortcut, using only `hdiutil`. The 0.1.0 release now offers it
   alongside the zip.
+- **Commands are recorded.** Every command a zsh tab finishes is kept locally
+  with the line as typed, its exit status, duration and the folder it ran in:
+  the newest 1,000 go to `timeline.json` beside the settings. The search and
+  status filter are pure and tested, and `--timeline-test` proves the whole path
+  against a real zsh, including reading the file back after a relaunch would.
+  There is no viewer yet; this is the history it will draw.
+
+### Fixed
+
+- The roadmap claimed a command timeline with a `--timeline-test` that did not
+  exist, and bash/fish integrations that were not written. Both now say what the
+  code does.
+- A dead `pressed` variable in `Screen.mouseReport` no longer warns on every
+  build.
 
 ## [0.1.0] — 2026-11-14
 

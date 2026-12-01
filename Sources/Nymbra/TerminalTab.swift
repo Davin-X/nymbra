@@ -99,9 +99,9 @@ final class TerminalTab {
         // nothing here, and then nothing happens.
         terminal.onShellMark = { [weak self, weak pane] mark in
             guard let self, let pane, let tab = self.stripItem?.identifier else { return }
-            guard let finished = pane.commands.note(mark) else { return }
-            self.host?.commandFinished(in: tab, status: finished.status,
-                                       seconds: finished.seconds)
+            guard let finished = pane.commands.note(
+                mark, directory: pane.terminal.currentDirectory) else { return }
+            self.host?.commandFinished(in: tab, finished)
         }
         terminal.onUpdate = { [weak self, weak view] in
             guard let view else { return }

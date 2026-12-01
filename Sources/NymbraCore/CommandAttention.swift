@@ -106,29 +106,51 @@ public struct CommandTimer: Sendable {
         public var status: Int32?
         /// How long the command took.
         public var seconds: Double
+        /// The line as the shell reported it, when it did. This is what was
+        /// asked for, not what ran: aliases are not expanded.
+        public var command: String?
+        /// Where the command started. A `cd` finishes somewhere else, and the
+        /// timeline wants the folder the command was run in.
+        public var directory: String?
 
-        public init(status: Int32?, seconds: Double) {
+        public init(status: Int32?, seconds: Double,
+                    command: String? = nil, directory: String? = nil) {
             self.status = status
             self.seconds = seconds
+            self.command = command
+            self.directory = directory
         }
     }
 
     private var startedAt: Date?
+    private var startedCommand: String?
+    private var startedDirectory: String?
 
     public init() {}
 
     /// Feed the timer one mark. Returns something only when a command finished.
-    public mutating func note(_ mark: ShellMark, now: Date = Date()) -> Finished? {
+    ///
+    /// `directory` is read on `C` only, because that is where the command ran.
+    public mutating func note(_ mark: ShellMark, directory: String? = nil,
+                              now: Date = Date()) -> Finished? {
         switch mark {
-        case .commandExecuted:
+        case let .commandExecuted(command):
             // A second `C` without a `D` between them means there is no `D` we
             // are still timing — restart rather than measure across the gap.
             startedAt = now
+            startedCommand = command
+            startedDirectory = directory
             return nil
         case let .commandFinished(status):
             guard let started = startedAt else { return nil }
             startedAt = nil
-            return Finished(status: status, seconds: now.timeIntervalSince(started))
+            let finished = Finished(status: status,
+                                    seconds: now.timeIntervalSince(started),
+                                    command: startedCommand,
+                                    directory: startedDirectory)
+            startedCommand = nil
+            startedDirectory = nil
+            return finished
         case .promptStart, .commandStart:
             return nil
         }

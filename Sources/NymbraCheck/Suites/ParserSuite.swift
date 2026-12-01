@@ -387,14 +387,17 @@ func parserSuite(_ h: Harness) {
         // author, including bytes returned over ssh.
         let t = Recorder()
         var rng = RNG(state: 0x9E37_79B9_7F4A_7C15)
-        for _ in 0..<400 {
+        // 4,000 rounds of up to 512 bytes is just over a megabyte, which is the
+        // scale the roadmap asks for: random input across a whole run, not a
+        // handful of interesting sequences.
+        for _ in 0..<4_000 {
             let count = 1 + rng.upto(512)
             var chunk = [UInt8]()
             chunk.reserveCapacity(count)
             for _ in 0..<count { chunk.append(rng.byte()) }
             t.feed(chunk)
         }
-        h.expect(true, "400 rounds of random bytes did not crash")
+        h.expect(true, "4,000 rounds (about 1 MB) of random bytes did not crash")
         h.expect(t.screen.cursor.row >= 0 && t.screen.cursor.row < t.screen.rows,
                  "cursor row stayed in bounds")
         h.expect(t.screen.cursor.col >= 0 && t.screen.cursor.col < t.screen.cols,
