@@ -114,11 +114,32 @@ Changes apply to open terminals as you make them. **Reset** shows what will chan
 
 ### macOS Gatekeeper (unsigned build)
 
-Nymbra is not signed or notarized yet, so macOS will say it can't verify the developer. Either right-click the app, choose **Open**, then **Open** again, or run:
+Nymbra is not signed or notarized. That is not a crash: macOS does not know the
+build, so the first launch is refused. Choose one of these.
+
+**Terminal, any macOS version** — the quickest and the one that keeps working:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Nymbra.app
 ```
+
+Then open Nymbra normally.
+
+**System Settings, macOS 15 and later** — the old right-click → Open shortcut was
+removed, so use the button Apple replaced it with:
+
+1. Double-click Nymbra once and dismiss the warning.
+2. Open **System Settings → Privacy & Security** and scroll to **Security**.
+3. Beside "Nymbra was blocked…", click **Open Anyway**, authenticate, then
+   **Open**.
+
+On macOS 14 and earlier, right-click Nymbra, choose **Open**, then **Open** again.
+
+**Two things that come back after an update.** The quarantine flag returns with
+each newly downloaded copy, so run the command again. And because the build has
+no stable signature, macOS treats every update as a new app: the Desktop,
+Documents and Downloads access prompts may appear once more. Both go away when
+the project is signed (roadmap M6), not before.
 
 Prefer not to? [Build it yourself](#build-from-source). It takes about a minute and needs only the Xcode Command Line Tools.
 
