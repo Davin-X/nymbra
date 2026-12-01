@@ -285,8 +285,11 @@ extension SettingsWindowController {
         promptApplyToggle.target = self
         promptApplyToggle.action = #selector(promptStyleApplyToggled(_:))
         promptApplyToggle.state = configuration.appearance.promptStyleApplied ? .on : .off
-        promptApplyToggle.font = .systemFont(ofSize: 14, weight: .medium)
-        promptApplyToggle.contentTintColor = NSColor(red: 0.749, green: 0.780, blue: 0.847, alpha: 1.0)  // #bfc7d8
+        // A checkbox's title ignores `contentTintColor`, so the colour goes on the title.
+        promptApplyToggle.attributedTitle = NSAttributedString(string: promptApplyToggle.title, attributes: [
+            .font: NSFont.systemFont(ofSize: 14, weight: .medium),
+            .foregroundColor: NSColor(red: 0.749, green: 0.780, blue: 0.847, alpha: 1.0),  // #bfc7d8
+        ])
         promptApplyToggle.toolTip = "zsh tabs use the selected prompt. Open tabs redraw it, or take it "
             + "at their next prompt."
         container.addArrangedSubview(promptApplyToggle)
