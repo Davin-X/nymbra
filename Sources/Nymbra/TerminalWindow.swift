@@ -69,6 +69,9 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
     /// the proofs that do not care about it, so they never touch a real file.
     private let timeline: CommandTimeline?
 
+    /// Watches for a double-click on the strip; see the note where it is made.
+    private var doubleClickMonitor: Any?
+
     /// The next tab identity to hand out.
     private var nextTabID = TerminalWindow.firstTab.raw + 1
 
@@ -175,12 +178,23 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
         tabBar.onAttention = { [weak self] in self?.showAttentionMenu() }
 
         // Double-clicking the strip toggles the window between its resting size
-        // and a zoomed one, so the top bar is a quick handle for making room
-        // and getting it back.
-        let doubleClick = NSClickGestureRecognizer(target: self,
-                                                   action: #selector(tabBarDoubleClicked(_:)))
-        doubleClick.numberOfClicksRequired = 2
-        tabBar.addGestureRecognizer(doubleClick)
+        // and a zoomed one, so the top bar is a quick handle for making room and
+        // getting it back.
+        //
+        // A local monitor rather than a gesture recognizer: the strip is a scroll
+        // view, and a recognizer on its ancestor never sees a click that lands in
+        // the scroll view's document view — which is most of the strip. The
+        // monitor sees the event before any of those views get it.
+        doubleClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) {
+            [weak self] event in
+            guard let self, event.window === self.window, event.clickCount == 2 else {
+                return event
+            }
+            let point = self.tabBar.convert(event.locationInWindow, from: nil)
+            guard self.tabBar.bounds.contains(point) else { return event }
+            self.window.zoom(nil)
+            return nil
+        }
         findSearchField.placeholderString = "Find in terminal"
         findSearchField.delegate = self
 
@@ -742,11 +756,6 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
         for tab in tabs.values { tab.applyPromptStyle(configuration) }
     }
 
-    @objc private func tabBarDoubleClicked(_ sender: NSClickGestureRecognizer) {
-        // `zoom` toggles: it zooms a resting window and restores a zoomed one.
-        window.zoom(nil)
-    }
-
     // MARK: - Unread
 
     /// A tab printed something.
@@ -1144,11 +1153,18 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
 
     func windowWillClose(_ notification: Notification) {
         isClosed = true
+        if let doubleClickMonitor { NSEvent.removeMonitor(doubleClickMonitor) }
+        doubleClickMonitor = nil
         titleTimer?.invalidate()
         titleTimer = nil
         for tab in tabs.values {
             for pane in tab.panes.values { pane.terminal.terminate() }
         }
+    }
+
+    /// A window whose init threw never closes, so its monitor would outlive it.
+    deinit {
+        if let doubleClickMonitor { NSEvent.removeMonitor(doubleClickMonitor) }
     }
 }
 
