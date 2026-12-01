@@ -48,7 +48,7 @@ visible rather than discovered later.
 | UTF-8 across read boundaries, wide characters | ✅ |
 | Combining marks | ✅ asserted in the unit suite |
 | Emoji and grapheme clusters (ZWJ sequences) | ⚠️ emoji width detected; clusters are not grouped into one cell |
-| Robustness under malformed/long sequences | ⚠️ parser is total and fuzzed at ~10⁵ bytes; target is 10⁶ |
+| Robustness under malformed/long sequences | ✅ parser is total and fuzzed at ~10⁶ random bytes per run |
 
 ### App features
 
@@ -107,7 +107,6 @@ The milestone that makes this a terminal rather than a demo.
 - **Mouse reporting bytes.** The modes are tracked; no reports are sent yet.
 - A **conformance corpus** of ≥ 300 input → expected-screen cases. There are
   roughly 200 emulation assertions today, held in-source.
-- **Fuzz scale** of 10⁶ random bytes. Currently about 10⁵ per run.
 - Hand verification of `vim`, `htop`, `less`, `tmux` and `lazygit` on screen.
   Headless CI covers clear, SGR, the alternate screen, wrapping and wide
   characters.
