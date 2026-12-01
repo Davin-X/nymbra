@@ -235,6 +235,11 @@ These must hold at all times. Add a test when you touch them.
 |---|---|
 | Main | AppKit, the window, all drawing, the screen model |
 | Reader (one per session) | Blocking reads on the PTY master |
+| Writer (one serial queue per session) | Writes to the PTY master, in order, and closes it |
+
+Writes block while a program is not reading, so they stay off the main thread.
+When the reader ends it collects the shell, tells the main thread, and only then
+queues the close on the writer, so no write can reach a reused descriptor.
 
 The reader hands byte chunks to the main thread. The model is only ever mutated
 on the main thread, so it needs no locking. When throughput demands it, parsing

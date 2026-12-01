@@ -7,18 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-01
+
+A pre-release. Ad-hoc signed, not notarized: after the first launch is blocked,
+see the README's Gatekeeper section.
+
 ### Added
 
+- Changing the prompt style now reaches open zsh tabs, with nothing typed into
+  them: Nymbra writes the style to a file that zsh reads. A tab opened with shell
+  integration and the prompt style both off needs reopening.
 - `make dmg` builds `build/Nymbra.dmg`, a disk image with the app beside an
   Applications shortcut, using only `hdiutil`. The 0.1.0 release now offers it
   alongside the zip.
 - **Releases build themselves.** Pushing a `v*` tag runs
   `.github/workflows/release.yml`: it builds the app with the tag's version,
   writes `Nymbra.dmg`, `Nymbra.zip` and a `.sha256` for each, attaches GitHub
-  build provenance, and publishes the release from the matching changelog
-  section. No Apple certificate is required, and none is used: the app is still
-  unsigned, and `docs/VERIFYING_RELEASES.md` says exactly what can and cannot be
-  checked.
+  build provenance, and publishes the release, marked as a pre-release, from
+  the matching changelog section, after `make check` passes. No Apple
+  certificate is required, and none is used: the app is ad-hoc signed, and
+  `docs/VERIFYING_RELEASES.md` says exactly what can and cannot be checked.
 - **Commands are recorded.** Every command a zsh tab finishes is kept locally
   with the line as typed, its exit status, duration and the folder it ran in:
   the newest 1,000 go to `timeline.json` beside the settings. The search and
@@ -33,6 +41,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code does.
 - A dead `pressed` variable in `Screen.mouseReport` no longer warns on every
   build.
+- Resizing while a full-screen program such as vim is open no longer crashes the
+  app, and making a window shorter or narrower no longer deletes output.
+- Mouse reports sent to programs have the right position, buttons and modifiers.
+- Pasted text cannot end bracketed paste early.
+- A large paste no longer freezes the app. Closed tabs release their shell and
+  terminal.
+- Shell integration no longer moves the zsh history file. If you used it before,
+  look for a second `.zsh_history` in Nymbra's generated `shell` folder.
+- Commands that start with a space are not recorded, and the README says what
+  is.
+- Prefixed control codes no longer change colours or move the cursor, an
+  unfinished title code no longer blanks the terminal, non-UTF-8 bytes no longer
+  swallow the next character, huge tab counts are limited, and `ESC[c` gets the
+  right answer.
+- A folder reported over `ssh` is dropped after `ssh` ends, and your own `LANG`
+  is kept.
+- zsh prompt styles outside a Git repository no longer show `git:()`, an empty
+  colour block, a doubled arrow or a stray `on`; every style now leaves a space
+  before the cursor.
+- Double-click zooms the window from the title bar and path bar, not only the tab
+  strip.
+- The app bundle's signature verifies.
+- The README shows one app icon instead of a strip of sizes, its download links
+  list pre-releases too, and Settings shows the version instead of "pre-alpha".
+
+### Removed
+
+- A settings change no longer types a command into open tabs to restyle their
+  prompt, which could run a half-typed line, and the "Apply to current tab"
+  button is gone.
 
 ## [0.1.0] — 2026-11-14
 
@@ -914,6 +952,7 @@ First scaffold. Not usable as a daily driver.
 - `--pty-test` headless smoke test, suitable for CI.
 - `Makefile` targets: `build`, `test`, `pty-test`, `check`, `clean`.
 
-[Unreleased]: https://github.com/Davin-X/nymbra/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Davin-X/nymbra/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Davin-X/nymbra/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Davin-X/nymbra/compare/v0.0.1...v0.1.0
 [0.0.1]: https://github.com/Davin-X/nymbra/releases/tag/v0.0.1

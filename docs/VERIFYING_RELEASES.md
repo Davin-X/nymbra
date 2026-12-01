@@ -8,8 +8,8 @@ A release publishes these files:
 | `Nymbra.dmg.sha256` / `Nymbra.zip.sha256` | the download arrived unmodified |
 | the GitHub provenance attestation | the file was built by this repository's release workflow, from that tag, not on someone else's machine |
 
-Nymbra has no Apple Developer ID certificate, so the build is not signed or
-notarized and Gatekeeper refuses it on first launch. That is a separate question
+Nymbra has no Apple Developer ID certificate, so the build is ad-hoc signed,
+not notarized, and Gatekeeper refuses it on first launch. That is a separate question
 from the three below: checksums and provenance prove *what* you downloaded, not
 that Apple reviewed it.
 
@@ -42,7 +42,7 @@ is at that tag, so it can be read.
 spctl -a -vvv -t exec /Applications/Nymbra.app
 ```
 
-It will say `rejected` while the build is unsigned. That is expected. To open it,
+It will say `rejected` while the build is not notarized. That is expected. To open it,
 use **System Settings → Privacy & Security → Open Anyway**, or remove the
 quarantine flag:
 
@@ -52,7 +52,7 @@ xattr -dr com.apple.quarantine /Applications/Nymbra.app
 
 The README's [install section](../README.md#macos-gatekeeper-unsigned-build) has
 the step-by-step version. Two things return after each update while the build is
-unsigned: the download arrives quarantined again, and macOS treats the new build
+not signed with a Developer ID: the download arrives quarantined again, and macOS treats the new build
 as a new app, so folder access prompts can appear once more.
 
 ## What each layer does not cover

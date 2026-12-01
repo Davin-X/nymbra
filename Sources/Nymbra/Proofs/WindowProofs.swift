@@ -330,6 +330,20 @@ func runTabsTest(configuration: Configuration) -> Bool { // swiftlint:disable:th
         && window.window.tabbingMode == .disallowed
         && window.window.tabGroup == nil
 
+    //    Double-click zooms from the title bar, the strip and the path bar, but
+    //    not from a pane or a button.
+    window.window.contentView?.layoutSubtreeIfNeeded()
+    let middle = content.width / 2
+    let zoomButton = window.window.standardWindowButton(.zoomButton)!
+    let onButton = zoomButton.convert(
+        NSPoint(x: zoomButton.bounds.midX, y: zoomButton.bounds.midY), to: nil)
+    let barsZoom = window.window.contentLayoutRect.maxY < window.window.frame.height
+        && [(window.window.frame.height + usable.maxY) / 2, bar.frame.midY, path.midY].allSatisfy {
+            window.zoomsOnDoubleClick(at: NSPoint(x: middle, y: $0))
+        }
+        && !window.zoomsOnDoubleClick(at: NSPoint(x: middle, y: host.midY))
+        && !window.zoomsOnDoubleClick(at: onButton)
+
     // 2. The `+`: a control in the strip that is not a tab. It is not counted as a
     //    tab, and it is last, so the tabs read in the order they were opened and
     //    the thing that makes another one is at the end of them.
@@ -494,7 +508,7 @@ func runTabsTest(configuration: Configuration) -> Bool { // swiftlint:disable:th
         + "unread=\(backWasMarked && frontWasClean && readingClearsIt ? 1 : 0) closed=\(remaining.count) "
         + "closeButton=\(closedByItsOwnButton ? 1 : 0) crowded=\(crowdedOK ? 1 : 0) "
         + "sameShells=\(sameShells && stillAlive && outputHeld ? 1 : 0) "
-        + "lastTabClosesWindow=\(windowClosed ? 1 : 0) onlyStrip=\(onlyStrip ? 1 : 0) "
+        + "lastTabClosesWindow=\(windowClosed ? 1 : 0) onlyStrip=\(onlyStrip ? 1 : 0) barsZoom=\(barsZoom ? 1 : 0) "
         + "reordered=\(reorderWorked ? 1 : 0)")
 
     // Left to the process exiting, but terminated explicitly so a failure does not
@@ -502,7 +516,7 @@ func runTabsTest(configuration: Configuration) -> Bool { // swiftlint:disable:th
     for tab in ids {
         for pane in window.panes(in: tab).values { pane.terminal.terminate() }
     }
-    return stripVisible && oneChip && onlyStrip && plusIsNotTab && chipsInOrder && madeByPlus
+    return stripVisible && oneChip && onlyStrip && barsZoom && plusIsNotTab && chipsInOrder && madeByPlus
         && closedTheNewOne && created && reorderWorked && ownShells && crowdedOK
         && independent && movedForward && movedBack && titleFollows && backgroundIsQuiet
         && closedCleanly && closedByItsOwnButton && sameShells && stillAlive && outputHeld
@@ -524,38 +538,47 @@ func runMouseTest() -> Bool {
 
     // Click mode, left press at (3, 4): SGR.
     let leftPress = Screen.mouseReport(mode: .click, encoding: .sgr, button: 0, col: 3, row: 4)
-    expect(leftPress == [0x1B, 0x5B, 0x3C] + Array("0;36;37".utf8) + [0x4D],
-           "a left press in SGR is ESC [ < 0 ; col+33 ; row+33 M")
+    expect(leftPress == [0x1B, 0x5B, 0x3C] + Array("0;4;5".utf8) + [0x4D],
+           "a left press in SGR is ESC [ < 0 ; col+1 ; row+1 M")
 
     // Release uses the lowercase marker.
     let leftRelease = Screen.mouseReport(mode: .click, encoding: .sgr, button: 0, col: 3, row: 4, isRelease: true)
-    expect(leftRelease == [0x1B, 0x5B, 0x3C] + Array("0;36;37".utf8) + [0x6D],
+    expect(leftRelease == [0x1B, 0x5B, 0x3C] + Array("0;4;5".utf8) + [0x6D],
            "and a release is the same thing with a lowercase m")
 
-    // X10 has no release and no motion: a release is nothing.
-    expect(Screen.mouseReport(mode: .click, encoding: .x10, button: 0, col: 3, row: 4, isRelease: true) == nil,
-           "X10 has no release report")
+    // The legacy encoding cannot say which button was let go: a release is 3.
+    expect(Screen.mouseReport(mode: .click, encoding: .x10, button: 0, col: 3, row: 4, isRelease: true)
+           == [0x1B, 0x5B, 0x4D, 0x23, 0x24, 0x25],
+           "a legacy release is button 3")
 
-    // Modifiers are OR'd into the button byte: shift 0x08, option 0x10, control 0x20.
+    // Modifiers are OR'd into the button byte: shift 4, option 8, control 16.
     let modified = Screen.mouseReport(mode: .click, encoding: .sgr, button: 0, col: 0, row: 0,
                                      shift: true, option: true, control: true)
-    expect(modified == [0x1B, 0x5B, 0x3C] + Array("56;33;33".utf8) + [0x4D],
+    expect(modified == [0x1B, 0x5B, 0x3C] + Array("28;1;1".utf8) + [0x4D],
            "shift, option and control are OR'd into the button byte")
 
     // Motion in click mode is suppressed.
     expect(Screen.mouseReport(mode: .click, encoding: .sgr, button: 0, col: 0, row: 0, isMotion: true) == nil,
            "click mode reports no motion")
 
-    // Motion in motion mode, no button: the motion bit (0x40) is set.
+    // Motion in motion mode, no button: the motion bit (32) is set.
     let motion = Screen.mouseReport(mode: .motion, encoding: .sgr, button: 3, col: 1, row: 2, isMotion: true)
-    expect(motion == [0x1B, 0x5B, 0x3C] + Array("67;34;35".utf8) + [0x4D],
+    expect(motion == [0x1B, 0x5B, 0x3C] + Array("35;2;3".utf8) + [0x4D],
            "a bare move in any-event mode carries the motion bit and an uppercase M")
 
-    // Wheel: buttons 4 and 5, always a press.
-    let wheel = Screen.mouseReport(mode: .click, encoding: .sgr, button: 0, col: 0, row: 0,
-                                  isScrollWheel: true, scrollDeltaY: -1)
-    expect(wheel == [0x1B, 0x5B, 0x3C] + Array("4;33;33".utf8) + [0x4D],
-           "a wheel up is button 4")
+    // Wheel: 64 up and 65 down, always a press.
+    for (delta, code) in [(1.0, "64;1;1"), (-1.0, "65;1;1")] {
+        let wheel = Screen.mouseReport(mode: .click, encoding: .sgr, button: 0, col: 0, row: 0,
+                                       isScrollWheel: true, scrollDeltaY: delta)
+        expect(wheel == [0x1B, 0x5B, 0x3C] + Array(code.utf8) + [0x4D],
+               "a positive delta is wheel up, 64, and a negative one is 65")
+    }
+
+    // A cell that does not fit in a byte is not reported, rather than crashing.
+    expect(Screen.mouseReport(mode: .click, encoding: .x10, button: 0, col: 222, row: 0)?[4] == 255,
+           "column 223 is the last the legacy encoding can say")
+    expect(Screen.mouseReport(mode: .click, encoding: .x10, button: 0, col: 223, row: 0) == nil,
+           "and past it there is no report")
 
     // X10 press encoding.
     let x10 = Screen.mouseReport(mode: .click, encoding: .x10, button: 0, col: 1, row: 2)

@@ -40,7 +40,7 @@ public struct Configuration: Codable, Equatable, Sendable {
         /// know is the default rather than a broken preview.
         public var promptStyle: String = PromptStyle.fallback.rawValue
 
-        /// Whether the selected prompt style is handed to new zsh shells.
+        /// Whether the selected prompt style is handed to zsh shells.
         ///
         /// Off by default and off for anyone who never chose: Nymbra is a guest in
         /// the shell's startup, and replacing a prompt somebody has spent time on

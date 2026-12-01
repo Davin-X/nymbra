@@ -106,7 +106,7 @@ extension SettingsWindowController {
 
         // Prompt style section
         pane.addArrangedSubview(sectionHeading("Prompt style",
-                                                description: "Applied by Nymbra to new zsh tabs"))
+                                                description: "Applied by Nymbra to zsh tabs"))
         let promptGrid = promptStyleGrid()
         pane.addArrangedSubview(promptGrid)
         promptGrid.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
@@ -287,8 +287,8 @@ extension SettingsWindowController {
         promptApplyToggle.state = configuration.appearance.promptStyleApplied ? .on : .off
         promptApplyToggle.font = .systemFont(ofSize: 14, weight: .medium)
         promptApplyToggle.contentTintColor = NSColor(red: 0.749, green: 0.780, blue: 0.847, alpha: 1.0)  // #bfc7d8
-        promptApplyToggle.toolTip = "Nymbra starts new zsh tabs with the selected prompt. "
-            + "Shells that are already running keep the prompt they started with."
+        promptApplyToggle.toolTip = "zsh tabs use the selected prompt. Open tabs redraw it, or take it "
+            + "at their next prompt."
         container.addArrangedSubview(promptApplyToggle)
 
         var rows: [[NSView]] = []
@@ -365,18 +365,9 @@ extension SettingsWindowController {
         container.addArrangedSubview(grid)
         grid.widthAnchor.constraint(equalTo: container.widthAnchor).isActive = true
 
-        let applyNowButton = SmallButton(title: "Apply to current tab", target: self,
-                                         action: #selector(applyPromptToCurrentTab(_:)))
-        applyNowButton.font = .systemFont(ofSize: 11, weight: .medium)
-        applyNowButton.contentTintColor = NSColor(red: 0.796, green: 0.816, blue: 0.863, alpha: 1.0)  // #cbd0dc
-        let applyNowRow = NSStackView(views: [applyNowButton])
-        applyNowRow.orientation = .horizontal
-        applyNowRow.alignment = .leading
-        container.addArrangedSubview(applyNowRow)
-
         let note = NSTextField(wrappingLabelWithString:
-            "New zsh tabs wear the selected prompt. \"Apply to current tab\" sends it "
-            + "to a shell that is sitting at its own prompt. Branch names come from git.")
+            "zsh tabs wear the selected prompt, open ones included. "
+            + "Branch names come from git.")
         note.font = .systemFont(ofSize: 14)
         note.textColor = NSColor(red: 0.682, green: 0.706, blue: 0.761, alpha: 1.0)  // #aeb4c2
         note.maximumNumberOfLines = 2

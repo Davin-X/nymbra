@@ -329,8 +329,43 @@ func parserSuite(_ h: Harness) {
 
     do {
         let t = Recorder()
-        t.feed("\u{1B}[?1;2;3c")
-        h.equal(t.responses, ["\u{1B}[?1;2c"], "primary DA answers modestly (VT100 + AVO)")
+        t.feed("\u{1B}[c\u{1B}[0c")
+        h.equal(t.responses, ["\u{1B}[?1;2c", "\u{1B}[?1;2c"], "primary DA answers modestly (VT100 + AVO)")
+    }
+
+    do {
+        // Marked sequences are not the plain ones they resemble.
+        let t = Recorder()
+        t.feed("\u{1B}[5;5H\u{1B}7\u{1B}[10;10H\u{1B}[>4;2m\u{1B}[>1u\u{1B}[?u\u{1B}[<u\u{1B}[?1;2cx")
+        h.equal(t.screen.cursor.row, 9, "a marked CSI u does not move the cursor")
+        h.equal(t.screen.cell(row: 9, col: 9).attributes, Attributes(), "CSI > m is not SGR")
+        h.equal(t.responses.count, 0, "a reply shape is not a query")
+    }
+
+    do {
+        let t = Recorder()
+        // One byte run at a time: CI's compiler cannot type-check the long `+` chain.
+        t.feed(Array("caf".utf8))
+        t.feed([0xE9])
+        t.feed(Array(" ok".utf8))
+        t.feed([0xC3])
+        t.feed(Array("\u{1B}[1m!".utf8))
+        h.equal(t.row(0), "caf\u{FFFD} ok\u{FFFD}!", "a broken character does not eat what follows")
+    }
+
+    do {
+        let t = Recorder()
+        t.feed("\u{1B}]junk\r\nafter\u{1B}]0;x\u{18}!")
+        h.equal(t.row(1), "after!", "a stray OSC ends at a newline, and CAN aborts one")
+        t.feed("\u{1B}]0;" + String(repeating: "a", count: 70_000) + "\u{07}.")
+        h.equal(t.screen.title, "", "an over-long OSC is ignored")
+        h.equal(t.row(1), "after!.", "and is consumed to its end")
+    }
+
+    do {
+        let t = Recorder()
+        t.feed(String(repeating: "\u{1B}[999999I\u{1B}[999999Z", count: 200))
+        h.equal(t.screen.cursor.col, 0, "a huge tab count is limited to the width")
     }
 
     do {

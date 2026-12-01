@@ -37,6 +37,16 @@ public final class Terminal {
     private let deliveryQueue: DispatchQueue
     private var started = false
 
+    /// Writes block while the program is not reading, so they happen here, in
+    /// order. `masterClosed` is only touched on this queue.
+    private let writeQueue = DispatchQueue(label: "dev.nymbra.writer", qos: .userInteractive)
+    private var masterClosed = false
+
+    /// Guards `reaped`: once the shell is collected its pid may be reused, so it
+    /// must not be signalled again.
+    private let reapLock = NSLock()
+    private var reaped = false
+
     /// Bytes read but not yet parsed, and whether a delivery is already queued
     /// to parse them. Shared between the reader thread and `deliveryQueue`.
     private let pendingLock = NSLock()
@@ -85,6 +95,8 @@ public final class Terminal {
         parser.onResponse = { [weak self] bytes in self?.send(bytes) }
         parser.onBell = { [weak self] in self?.onBell?() }
         parser.onShellMark = { [weak self] mark in self?.onShellMark?(mark) }
+        // The loop keeps the terminal alive until end of file, which is what makes
+        // it safe to close `master` afterwards and nowhere else.
         ioQueue.async { [weak self] in self?.readLoop() }
     }
 
@@ -102,11 +114,29 @@ public final class Terminal {
                 deliveryQueue.async { [weak self] in self?.deliverPending() }
             }
         }
-        deliveryQueue.async { [weak self] in
-            guard let self else { return }
-            self.isRunning = false
-            self.onExit?()
+        reap()
+        deliveryQueue.async { [self] in
+            isRunning = false
+            onExit?()
+            // Nothing uses `master` once `isRunning` is false, and writes queued
+            // before this run first, so no write can reach a reused descriptor.
+            writeQueue.async { [self] in
+                masterClosed = true
+                close(master)
+            }
         }
+    }
+
+    /// Wait for the shell to end, then collect it. The wait leaves it
+    /// uncollected, so `terminate` can still signal it safely meanwhile.
+    private func reap() {
+        var info = siginfo_t()
+        while waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) == -1 && errno == EINTR {}
+        reapLock.lock()
+        var status: Int32 = 0
+        _ = waitpid(pid, &status, WNOHANG)
+        reaped = true
+        reapLock.unlock()
     }
 
     /// Parse everything read since the last delivery, then say so once.
@@ -138,14 +168,14 @@ public final class Terminal {
     /// answer rather than a bug, and it is why the confirmation is a courtesy
     /// rather than a guarantee.
     public var hasForegroundJob: Bool {
-        let foreground = tcgetpgrp(master)
-        return foreground != -1 && foreground != pid
+        foregroundJob != nil
     }
 
     // MARK: - Where it is, and what it is running
 
     /// The process group in the terminal's foreground, when it is not the shell.
     private var foregroundJob: pid_t? {
+        guard isRunning else { return nil }
         let group = tcgetpgrp(master)
         return group > 0 && group != pid ? group : nil
     }
@@ -166,36 +196,37 @@ public final class Terminal {
     /// shell's working directory, the way Terminal.app does — so a tab knows its
     /// folder with shell integration off.
     public var currentDirectory: String? {
-        if let reported = screen.reportedDirectory { return reported }
+        // Another machine's folder counts only while something, such as `ssh`,
+        // is still in the foreground; after that it is left over.
+        if let reported = screen.reportedDirectory,
+           foregroundProgram != nil || Self.isThisMachine(screen.reportedHost) { return reported }
         guard isRunning else { return nil }
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard cpty_process_cwd(pid, &buffer, buffer.count) == 0 else { return nil }
         return String(cString: buffer)
     }
 
+    static func isThisMachine(_ host: String) -> Bool {
+        var buffer = [CChar](repeating: 0, count: 256)
+        gethostname(&buffer, buffer.count - 1)
+        let short = { (name: String) in name.lowercased().prefix { $0 != "." } }
+        return host.isEmpty || host.lowercased() == "localhost"
+            || short(host) == short(String(cString: buffer))
+    }
+
     // MARK: - Input
 
     public func send(_ bytes: [UInt8]) {
-        ptyWrite(master, bytes)
+        guard isRunning else { return }
+        // shortcut: what waits to be written is not capped; cap it if a stuck
+        // program ever collects enough pasted text to matter.
+        writeQueue.async { [self] in
+            if !masterClosed { ptyWrite(master, bytes) }
+        }
     }
 
     public func send(_ text: String) {
         send(Array(text.utf8))
-    }
-
-    /// Send input without it being echoed by the terminal's line discipline.
-    ///
-    /// Used for housekeeping commands Nymbra runs on a shell's behalf (such as
-    /// installing a chosen prompt): the command does its work and the shell's own
-    /// prompt comes back, but the command itself never appears on the screen.
-    /// Echo is restored shortly afterwards, so a slow shell cannot leave the
-    /// terminal deaf to what the person types.
-    public func sendSilently(_ text: String) {
-        // There is no way to hide typed input from a shell that is already
-        // running: the line discipline echoes it before the command executes.
-        // The command is kept short, and it prints a single short confirmation
-        // instead of the command itself, so the noise on the screen is minimal.
-        send(text)
     }
 
     /// Resize both the model and the PTY, so the shell sees `SIGWINCH` and knows
@@ -207,11 +238,32 @@ public final class Terminal {
     public func resize(_ size: GridSize) {
         guard size.rows != screen.rows || size.cols != screen.cols else { return }
         screen.resize(rows: size.rows, cols: size.cols)
-        ptyResize(master, rows: size.rows, cols: size.cols)
+        if isRunning { ptyResize(master, rows: size.rows, cols: size.cols) }
     }
 
-    /// Hang up on the shell.
+    /// Ask a shell waiting at its prompt to look at the prompt style again.
+    /// A shell that does not listen ignores `SIGWINCH`.
+    public func redrawPrompt() {
+        // Only zsh: other shells may print their prompt again when signalled.
+        guard ShellIntegration.supports(shell: shellPath), isRunning, !hasForegroundJob
+        else { return }
+        reapLock.lock()
+        defer { reapLock.unlock() }
+        if !reaped { kill(pid, SIGWINCH) }
+    }
+
+    /// Hang up on the shell, and kill it if it is still there two seconds later.
     public func terminate() {
-        kill(pid, SIGHUP)
+        start()     // without a reader, nothing would collect the shell
+        signalShell(SIGHUP)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [self] in signalShell(SIGKILL) }
+    }
+
+    // shortcut: a background program that keeps the terminal open after the shell
+    // ends keeps `master` open too, until that program exits.
+    private func signalShell(_ signal: Int32) {
+        reapLock.lock()
+        defer { reapLock.unlock() }
+        if !reaped { killpg(pid, signal) }
     }
 }

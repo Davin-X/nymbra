@@ -28,6 +28,13 @@ private func lineText(_ cells: [Cell]) -> String {
 
 /// The screen model: cursor, erasing, editing, margins, modes, attributes.
 func screenSuite(_ h: Harness) {
+    // Paste: one Return per line break, and nothing in the text can end the bracket.
+    let pasting = Screen(rows: 2, cols: 10)
+    h.equal(pasting.pasteBytes("a\r\nb\nc"), Array("a\rb\rc".utf8), "each line break pastes as one Return")
+    pasting.bracketedPaste = true
+    h.equal(pasting.pasteBytes("x\u{1B}[201~rm"), Array("\u{1B}[200~x[201~rm\u{1B}[201~".utf8),
+            "pasted text cannot close the bracket")
+
     h.suite("Screen")
 
     // MARK: Text, wrapping, cursor
@@ -485,16 +492,61 @@ func screenSuite(_ h: Harness) {
         h.equal(t.screen.rows, 5, "resize changes the row count")
         h.equal(t.screen.cols, 4, "resize changes the column count")
         h.equal(t.row(0), "abcd", "content that fits is preserved")
-        h.equal(t.screen.cursor.col, 3, "the cursor is clamped into the new grid")
+        h.equal(t.screen.cursor.row, 1, "the cursor follows its text down")
+        h.equal(t.screen.cursor.col, 2, "and stays after the last character")
     }
 
     do {
         let t = Term(rows: 5, cols: 10)
-        t.feed("one\ntwo\nthree")
+        t.feed("one\r\ntwo\r\nthree")
         t.screen.resize(rows: 2, cols: 10)
         h.equal(t.screen.rows, 2, "shrinking reduces the grid")
-        h.equal(t.row(0), "one", "and keeps the top lines")
+        h.equal(t.row(0), "two", "and keeps the newest lines")
+        h.equal(lineText(t.screen.scrollback[0]), "one", "the older one goes to the scrollback")
         h.equal(t.screen.scrollBottom, 1, "the scrolling region is clamped to fit")
+    }
+
+    do {
+        let t = Term(rows: 3, cols: 4)
+        t.feed("x\r\ny\r\nabcdefgh")
+        t.screen.resize(rows: 3, cols: 8)
+        h.equal(t.row(1), "abcdefgh", "a line wrapped on the bottom row rejoins when widened")
+    }
+
+    do {
+        let t = Term(rows: 24, cols: 80)
+        t.feed("$ ")
+        t.screen.resize(rows: 10, cols: 80)
+        h.equal(t.row(0), "$", "a lone prompt stays on screen")
+        h.equal(t.screen.scrollback.count, 0, "blank rows do not push it away")
+        h.equal(t.screen.cursor.col, 2, "the cursor stays after the prompt's space")
+    }
+
+    do {
+        let t = Term(rows: 6, cols: 10)
+        t.feed("top\u{1B}[6;1Hstatus\u{1B}[1;4H")
+        t.screen.resize(rows: 8, cols: 10)
+        h.equal(t.row(5), "status", "text below the cursor survives a resize")
+    }
+
+    do {
+        let t = Term(rows: 24, cols: 80)
+        t.feed((1...23).map { "line \($0)\r\n" }.joined() + "$ ")
+        t.feed("\u{1B}[?1049h")
+        t.screen.resize(rows: 10, cols: 40)
+        t.screen.resize(rows: 40, cols: 120)
+        t.screen.resize(rows: 10, cols: 120)
+        t.feed("\u{1B}[?1049l")
+        h.equal(t.row(9), "$", "leaving the alternate screen shows the resized primary")
+        h.equal(t.screen.cursor.row, 9, "with the cursor on its prompt")
+        h.equal(lineText(t.screen.scrollback[0]), "line 1", "and the older lines in the scrollback")
+        t.feed("typed")
+        h.equal(t.row(9), "$ typed", "and writing there works")
+        t.screen.resize(rows: 10, cols: 4)
+        t.screen.resize(rows: 10, cols: 120)
+        // Widening does not pull lines back, so the prompt may sit higher up.
+        h.equal(t.row(t.screen.cursor.row), "$ typed", "narrow then wide keeps the line")
+        h.equal(t.screen.cursor.col, 7, "and the cursor's place in it")
     }
 
     do {

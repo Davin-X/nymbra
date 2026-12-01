@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Davin-X/nymbra/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-.dmg-blue?style=flat-square"></a>
+  <a href="https://github.com/Davin-X/nymbra/releases"><img alt="Download" src="https://img.shields.io/badge/Download-.dmg-blue?style=flat-square"></a>
   <a href="https://github.com/Davin-X/nymbra/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Davin-X/nymbra/ci.yml?branch=main&style=flat-square&label=CI"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-green?style=flat-square"></a>
   <img alt="Platform" src="https://img.shields.io/badge/macOS-11%2B-lightgrey?style=flat-square">
@@ -27,7 +27,7 @@
 
 Nymbra is the terminal you leave open all day. It knows which folder each tab is in and what is running there, tells you when a long command finishes in a tab you aren't looking at, and stays out of the way the rest of the time. It is a single native app built only on Apple's frameworks, so there is nothing else to install and nothing phoning home.
 
-> **Status: 0.1.0, early.** Nymbra runs your login shell, full-screen programs like vim, htop and lazygit, tabs and splits, and search. It is not yet a full replacement for iTerm2 or Ghostty: session restore and a Metal renderer are still to come. See the [roadmap](#roadmap).
+> **Status: 0.2.0, early.** Nymbra runs your login shell, full-screen programs like vim, htop and lazygit, tabs and splits, and search. It is not yet a full replacement for iTerm2 or Ghostty: session restore and a Metal renderer are still to come. See the [roadmap](#roadmap).
 
 ## Contents
 
@@ -50,7 +50,7 @@ Nymbra is the terminal you leave open all day. It knows which folder each tab is
 - **Search the scrollback.** <kbd>⌘</kbd> <kbd>F</kbd> finds text in everything you have scrolled past, with match case, whole word and regular expressions. The current match stands out from the others.
 - **Hears when a command finishes.** With shell integration on, a long command that finishes in a background tab is announced, and clicking the notification brings that tab forward. A short attention list keeps what needs you, without a stream of alerts.
 - **Eight palettes that stay readable.** Dark, Ember, Fern, Violet, Light, Paper, Dawn and High contrast. Every colour clears WCAG AA (4.5:1) against its background. That's checked by the tests, and colours that programs pick are lifted to clear it too.
-- **Settings with a live preview.** The preview is a real terminal drawn with your font and palette. Pick a prompt style from the gallery and new zsh tabs use it, without Nymbra touching your dotfiles.
+- **Settings with a live preview.** The preview is a real terminal drawn with your font and palette. Pick a prompt style from the gallery and zsh tabs use it, without Nymbra touching your dotfiles.
 - **Correct input and output.** Input methods (Japanese, Chinese, Korean, dead keys, press-and-hold accents), synchronized output so editors redraw without tearing, mouse reporting, reflow on resize, and a command palette for everything in the menus.
 - **Nothing extra.** No account, no telemetry, no update pings, no third-party code. Settings are one JSON file you can read.
 
@@ -106,7 +106,7 @@ Changes apply to open terminals as you make them. **Reset** shows what will chan
 
 ## Install
 
-1. Download `Nymbra.dmg` from [GitHub Releases](https://github.com/Davin-X/nymbra/releases/latest). It runs on Apple Silicon Macs.
+1. Download `Nymbra.dmg` from [GitHub Releases](https://github.com/Davin-X/nymbra/releases). It runs on Apple Silicon Macs.
 2. Open it and drag **Nymbra** onto the **Applications** shortcut.
 3. Eject the disk image and open Nymbra from Applications.
 
@@ -117,7 +117,7 @@ shows how to check both.
 
 ### macOS Gatekeeper (unsigned build)
 
-Nymbra is not signed or notarized. That is not a crash: macOS does not know the
+Nymbra is ad-hoc signed but not notarized. That is not a crash: macOS does not know the
 build, so the first launch is refused. Choose one of these.
 
 **Terminal, any macOS version** — the quickest and the one that keeps working:
@@ -182,7 +182,7 @@ Loading never fails. A missing file means the defaults, a broken one means the d
 
 ## Privacy
 
-Nymbra makes no network requests. There is no account, no analytics and no update check. It reads its settings file and runs the shell you ask for, and that's all. The one optional exception is the system notification for a finished command, which stays on your Mac.
+Nymbra makes no network requests. There is no account, no analytics and no update check. It reads its settings file and runs the shell you ask for. With shell integration on, it also saves your last 1,000 commands, with their folder, exit status and duration, as plain text in `timeline.json` beside the settings file (by default `~/Library/Application Support/Nymbra/`). A command that starts with a space is not saved. Delete the file while Nymbra is closed to clear the history. The one optional extra is the system notification for a finished command, which stays on your Mac.
 
 ## Build from source
 
@@ -244,7 +244,7 @@ make check
 
 - **One-way dependencies.** `NymbraCore` and `CPTY` may not import a UI framework, and CI enforces it with [`Scripts/check-architecture.sh`](Scripts/check-architecture.sh). That's what lets the whole emulator be tested without a window.
 - **A real terminal for the shell.** `NymbraSpawn` is a tiny helper that makes the pseudo-terminal the shell's controlling terminal, which is why <kbd>⌃</kbd> <kbd>C</kbd> and job control work. See [ADR-0008](docs/adr/0008-the-helper-owns-the-terminal.md).
-- **Where the shell is.** The folder comes from `OSC 7` when the shell reports it, and otherwise from the shell process itself. The foreground program comes from the terminal's process group.
+- **Where the shell is.** The folder comes from `OSC 7` when the shell reports it, and otherwise from the shell process itself. A folder reported by another machine counts only while a program such as `ssh` is in the foreground. The foreground program comes from the terminal's process group.
 - **Calm redraws.** Output is coalesced before drawing, and programs that use synchronized output (DEC mode 2026) get whole frames, not half-drawn ones.
 
 The full picture, including the threading model and invariants, is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Decisions are recorded in [docs/adr/](docs/adr/), and [docs/research/TERMINAL-LANDSCAPE.md](docs/research/TERMINAL-LANDSCAPE.md) compares Nymbra with other terminals.
@@ -267,7 +267,7 @@ Full plan and acceptance criteria: [docs/ROADMAP.md](docs/ROADMAP.md). What chan
 
 - **macOS blocks the app.** See [Gatekeeper](#macos-gatekeeper-unsigned-build).
 - **Tab names show the shell, not the folder.** Set `"shellIntegration": true` under `behaviour` in the settings file and open a new tab, or make sure your shell reports `OSC 7`.
-- **A prompt style or shell integration change did nothing.** Both apply to shells started afterwards. Open a new tab.
+- **A prompt style or shell integration change did nothing.** Shell integration applies to shells started afterwards. So does a prompt style in a zsh tab that was opened with both turned off. Open a new tab.
 - **`make` fails with a missing compiler.** Install the Command Line Tools with `xcode-select --install` and try again.
 - **Still stuck?** Open an [issue](https://github.com/Davin-X/nymbra/issues) with your macOS version and what you ran.
 

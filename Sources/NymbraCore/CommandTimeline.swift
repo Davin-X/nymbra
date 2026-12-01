@@ -67,10 +67,12 @@ public final class CommandTimeline {
     }
 
     /// Record a command the timer just finished. A bare Return has no command
-    /// line, so there is nothing worth keeping and nothing is.
+    /// line, so there is nothing worth keeping and nothing is. A leading space is
+    /// the shell's usual "keep this out of history", and is honoured.
     @discardableResult
     public func record(_ finished: CommandTimer.Finished, at date: Date = Date()) -> CommandRecord? {
-        guard let command = finished.command?.trimmingCharacters(in: .whitespacesAndNewlines),
+        guard let line = finished.command, !line.hasPrefix(" "),
+              case let command = line.trimmingCharacters(in: .whitespacesAndNewlines),
               !command.isEmpty else { return nil }
         let record = CommandRecord(command: command, status: finished.status,
                                    seconds: finished.seconds, directory: finished.directory,

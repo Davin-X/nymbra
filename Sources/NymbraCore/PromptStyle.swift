@@ -5,8 +5,8 @@ import Foundation
 /// Nymbra does not edit a shell's startup files. When a person asks for one of
 /// these styles, Nymbra generates a `PROMPT` for the shell it starts and hands it
 /// over through the same generated `ZDOTDIR` that carries the rest of its shell
-/// integration — see `ShellIntegration`. A shell that is already running keeps
-/// the prompt it started with, and a shell Nymbra did not start is untouched.
+/// integration — see `ShellIntegration`. A shell that was given those files
+/// follows a later change of style, and a shell Nymbra did not start is untouched.
 ///
 /// The styles are named after prompts people recognise and reproduce only their
 /// *shape*: which pieces appear, in what order, in which palette colour, and
@@ -73,6 +73,9 @@ public struct PromptRun: Equatable, Sendable {
     /// "no block", which lets the renderer skip the rectangle entirely.
     public let paper: Palette.RGB?
     public let bold: Bool
+    /// A word or separator that belongs to the branch, so a shell outside a
+    /// repository leaves it out along with the branch itself.
+    public var withBranch = false
 
     public init(text: String, ink: Palette.RGB, paper: Palette.RGB? = nil, bold: Bool = false) {
         self.text = text
@@ -131,11 +134,13 @@ extension PromptStyle {
         let prompt = lines
             .map { line in line.map(Self.zshEscaped).joined() }
             .joined(separator: "\n")
+        // Room between the prompt and what is typed.
+        let spaced = prompt + (lines.last?.last?.text.hasSuffix(" ") == true ? "" : " ")
         // Read the branch question off the runs rather than keeping a second list
         // of which styles have one: a style that stops drawing the branch stops
         // paying for the `git` process in the same edit.
         let usesBranch = lines.flatMap { $0 }.contains { $0.text.contains(Placeholder.branch) }
-        return ZshPrompt(prompt: prompt, usesBranch: usesBranch)
+        return ZshPrompt(prompt: spaced, usesBranch: usesBranch)
     }
 
     /// One run as zsh prompt text: escape what zsh would read as syntax, then put
@@ -146,16 +151,19 @@ extension PromptStyle {
         text = text.replacingOccurrences(of: Placeholder.user, with: "%n")
         text = text.replacingOccurrences(of: Placeholder.host, with: "%m")
         text = text.replacingOccurrences(of: Placeholder.path, with: "%~")
-        // `${__nymbra_branch}` is expanded because the generated snippet turns on
-        // `prompt_subst` when it installs a prompt.
-        text = text.replacingOccurrences(of: Placeholder.branch, with: "${__nymbra_branch}")
+        // `%1v` is `psvar[1]`, set by the generated precmd. zsh prints it as it
+        // is, so a branch name is never read as prompt syntax.
+        let needsBranch = run.withBranch || run.text.contains(Placeholder.branch)
+        text = text.replacingOccurrences(of: Placeholder.branch, with: "%1v")
         if let paper = run.paper {
-            return "%K{\(paper.hex)}%F{\(run.ink.hex)}%B\(text)%b%f%k"
+            text = "%K{\(paper.hex)}%F{\(run.ink.hex)}%B\(text)%b%f%k"
+        } else if run.bold {
+            text = "%F{\(run.ink.hex)}%B\(text)%b%f"
+        } else {
+            text = "%F{\(run.ink.hex)}\(text)%f"
         }
-        if run.bold {
-            return "%F{\(run.ink.hex)}%B\(text)%b%f"
-        }
-        return "%F{\(run.ink.hex)}\(text)%f"
+        // Drawn only when `psvar[1]` is not empty. No run's text has a `|`.
+        return needsBranch ? "%(1V|\(text)|)" : text
     }
 
     /// The previewed prompt, as lines of runs.
@@ -210,6 +218,12 @@ extension PromptStyle {
             PromptRun(text: text, ink: Palette.readable(palette.foreground, on: palette.background), bold: bold)
         }
 
+        func withBranch(_ run: PromptRun) -> PromptRun {
+            var run = run
+            run.withBranch = true
+            return run
+        }
+
         switch self {
         case .git:
             return [[
@@ -239,7 +253,7 @@ extension PromptStyle {
             return [[
                 block(" \(user) ", Ansi.green),
                 block(" \(path) ", Ansi.blue),
-                ink(" ›", Ansi.white),
+                withBranch(ink(" ›", Ansi.white)),
                 block(" \(branch) ", Ansi.yellow),
                 ink(" ›", Ansi.white),
                 neutralBlock(" $ "),
@@ -258,7 +272,7 @@ extension PromptStyle {
             return [[
                 ink("in ", Ansi.brightBlack),
                 ink("\(path) ", Ansi.blue),
-                ink(" on ", Ansi.brightBlack),
+                withBranch(ink("on ", Ansi.brightBlack)),
                 ink("\(branch) ", Ansi.yellow),
                 ink("❯", Ansi.magenta, bold: true),
             ]]

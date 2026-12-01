@@ -22,6 +22,38 @@ import NymbraCore
 func ptySuite(_ h: Harness) {
     h.suite("pty")
 
+    // A Terminal never blocks its caller on a program that is not reading, and
+    // when the shell has gone it is collected and its descriptor closed.
+    for trap in ["", "trap '' HUP; "] {
+        let queue = DispatchQueue(label: "nymbra.check.terminal")
+        let exited = DispatchSemaphore(value: 0)
+        guard let terminal = try? Terminal(size: GridSize(rows: 24, cols: 80), shell: "/bin/sh",
+                                           deliveryQueue: queue) else {
+            h.expect(false, "a terminal starts")
+            continue
+        }
+        terminal.onExit = { exited.signal() }
+        terminal.start()
+        queue.sync { terminal.send("\(trap)stty -icanon -echo; sleep 30\n") }
+        Thread.sleep(forTimeInterval: 1)
+        let began = Date()
+        queue.sync { terminal.send([UInt8](repeating: 0x61, count: 1 << 20)) }
+        h.expect(Date().timeIntervalSince(began) < 1, "a large send returns at once")
+        terminal.terminate()
+        h.expect(exited.wait(timeout: .now() + 10) == .success, "terminate ends the terminal")
+        var status: Int32 = 0
+        h.expect(waitpid(terminal.pid, &status, WNOHANG) == -1 && errno == ECHILD,
+                 "the shell has been collected")
+        // The close waits behind the blocked write on the write queue.
+        var closed = false
+        for _ in 0..<100 where !closed {
+            closed = fcntl(terminal.master, F_GETFD) == -1
+            if !closed { Thread.sleep(forTimeInterval: 0.05) }
+        }
+        h.expect(closed, "and the descriptor closed")
+    }
+
+
     // MARK: A shell that was asked for
 
     h.equal(resolveShell("/bin/sh"), "/bin/sh", "an explicit shell that exists is used as-is")

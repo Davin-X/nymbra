@@ -64,10 +64,11 @@ func runShellIntegrationTest() -> Bool {
             print("shell-integration-test\tthe setting was on and the integration was not written")
             return false
         }
-        let promptInEnvironment = integration.environment["NYMBRA_PROMPT"]?.contains("❯") == true
+        let promptInFile = ((try? String(contentsOf: generated.appendingPathComponent("shell/prompt-style.zsh"),
+                                         encoding: .utf8)) ?? "").contains("❯")
         let promptInSnippet = ((try? String(contentsOf: generated.appendingPathComponent("shell/nymbra.zsh"),
                                             encoding: .utf8)) ?? "")
-            .contains("PROMPT=$NYMBRA_PROMPT")
+            .contains("PROMPT=$__nymbra_style_prompt")
 
         let queue = DispatchQueue(label: "dev.nymbra.shell-integration-test")
         let terminal = try Terminal(size: GridSize(rows: 24, cols: 80),
@@ -97,7 +98,6 @@ func runShellIntegrationTest() -> Bool {
             reportShellIntegration(terminal, queue: queue, log: log,
                                    reason: "zsh printed no prompt in 20s")
             terminal.terminate()
-            waitpid(terminal.pid, nil, 0)
             return false
         }
 
@@ -125,7 +125,6 @@ func runShellIntegrationTest() -> Bool {
             reportShellIntegration(terminal, queue: queue, log: log,
                                    reason: "zsh reported no finished command")
             terminal.terminate()
-            waitpid(terminal.pid, nil, 0)
             return false
         }
 
@@ -137,7 +136,6 @@ func runShellIntegrationTest() -> Bool {
             reportShellIntegration(terminal, queue: queue, log: log,
                                    reason: "zsh did not report a failing command as 7")
             terminal.terminate()
-            waitpid(terminal.pid, nil, 0)
             return false
         }
 
@@ -148,8 +146,28 @@ func runShellIntegrationTest() -> Bool {
             (0..<terminal.screen.rows).map { terminal.screen.rowText($0) }.joined(separator: "\n")
         }
 
+        // A new style reaches the waiting prompt, with a command half typed:
+        // nothing is sent between the change and the new glyph.
+        func screenShows(_ wanted: String) -> Bool {
+            let until = Date().addingTimeInterval(10)
+            while Date() < until {
+                if queue.sync(execute: { terminal.screen.dump() }).contains(wanted) { return true }
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            return false
+        }
+        terminal.send("echo half-typed")
+        let typed = screenShows("half-typed")
+        configuration.appearance.promptStyle = PromptStyle.robbyrussell.rawValue
+        configuration.updatePromptStyle(in: generated)
+        terminal.redrawPrompt()
+        let restyled = typed && screenShows("➜ echo half-typed")
+        if !restyled {
+            reportShellIntegration(terminal, queue: queue, log: log,
+                                   reason: "the open prompt did not change")
+        }
+
         terminal.terminate()
-        waitpid(terminal.pid, nil, 0)
 
         let marks = log.all
         let prompted = marks.contains(.promptStart)
@@ -159,7 +177,7 @@ func runShellIntegrationTest() -> Bool {
         let userConfig = text.contains("nymbra-ran=loaded")
         // The prompt the person picked, on the screen rather than only in the
         // environment it was handed over in: `pure` ends on `❯`.
-        let promptApplied = promptInEnvironment && promptInSnippet && text.contains("❯")
+        let promptApplied = promptInFile && promptInSnippet && text.contains("❯")
         // The encoder's half, read off the screen: every byte it exists for comes
         // back escaped, and everything else is left exactly as it was.
         let encoding = text.contains("encoded=a%07b%1Bc%0Ad%0De%09f%7Fg%25d%3Bh")
@@ -185,9 +203,10 @@ func runShellIntegrationTest() -> Bool {
               + " userConfig=\(userConfig ? 1 : 0)"
               + " command=\(command ? 1 : 0)"
               + " encoding=\(encoding ? 1 : 0)"
-              + " promptApplied=\(promptApplied ? 1 : 0)")
+              + " promptApplied=\(promptApplied ? 1 : 0)"
+              + " restyled=\(restyled ? 1 : 0)")
         return prompted && executed && status && failure && userConfig && command && encoding
-            && promptApplied
+            && promptApplied && restyled
     } catch {
         FileHandle.standardError.write(Data("nymbra: shell-integration-test \(error)\n".utf8))
         return false
@@ -221,6 +240,14 @@ func runNotifyTest() -> Bool { // swiftlint:disable:this function_body_length
     let root = URL(fileURLWithPath: NSTemporaryDirectory())
         .appendingPathComponent("nymbra-notify-\(getpid())")
     defer { try? fileManager.removeItem(at: root) }
+
+    // The shell's own startup files and history belong in the temporary
+    // directory too, not in the home of whoever runs the test.
+    let previousZDOTDIR = ProcessInfo.processInfo.environment["ZDOTDIR"]
+    setenv("ZDOTDIR", root.path, 1)
+    defer {
+        if let previousZDOTDIR { setenv("ZDOTDIR", previousZDOTDIR, 1) } else { unsetenv("ZDOTDIR") }
+    }
 
     let previous = ProcessInfo.processInfo.environment["NYMBRA_CONFIG"]
     setenv("NYMBRA_CONFIG", root.appendingPathComponent("config.json").path, 1)
