@@ -138,6 +138,6 @@ jobs:
             echo "</details>"
           } > "$notes"
 
-          gh release create "$tag" --verify-tag --prerelease --title "Nymbra $version" \
+          gh release create "$tag" --verify-tag --title "Nymbra $version" \
             --notes-file "$notes" release-assets/* \
             || gh release upload "$tag" release-assets/* --clobber
