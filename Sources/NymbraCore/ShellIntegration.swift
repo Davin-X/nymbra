@@ -148,6 +148,8 @@ public struct ShellIntegration: Sendable {
     /// generated directory (perhaps another install's); using that as the
     /// user's would make the generated `.zshenv` source itself without end.
     public static func userZDOTDIR(inheritedFrom environment: [String: String]) -> String {
+        // shortcut: any folder holding `nymbra.zsh` counts, a user's own too; mark
+        // generated folders explicitly if that ever skips someone's files.
         func isGenerated(_ path: String) -> Bool {
             FileManager.default.fileExists(atPath: path + "/nymbra.zsh")
         }
