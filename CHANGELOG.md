@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   short commit instead of `HEAD` when the head is detached.
 - Shell integration and the chosen prompt load when your zsh files use
   `setopt nounset`.
+- The terminal draws theme colours as defined (sRGB), so they match the rest of
+  the window and text keeps its intended contrast.
 - Clicking a pane focuses it while a program is reading the mouse, and
   Shift-drag selects there.
 - A selection stays on its text while the screen scrolls, and copies lines that

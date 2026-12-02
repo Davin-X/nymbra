@@ -142,7 +142,8 @@ struct Theme {
     }
 
     private static func colour(_ rgb: Palette.RGB) -> CGColor {
-        CGColor(red: CGFloat(rgb.red) / 255,
+        // sRGB, as the palette's contrast maths assumes; `CGColor(red:)` is Generic RGB.
+        CGColor(srgbRed: CGFloat(rgb.red) / 255,
                 green: CGFloat(rgb.green) / 255,
                 blue: CGFloat(rgb.blue) / 255,
                 alpha: 1)
