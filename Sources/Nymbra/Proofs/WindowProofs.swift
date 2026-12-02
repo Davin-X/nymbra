@@ -138,9 +138,9 @@ private func startSleep(_ terminal: Terminal) -> Bool {
     return pump { terminal.hasForegroundJob }
 }
 
-/// ⌘Q with commands running in two windows, one of them in a background tab: one
-/// question for all of it, and Cancel keeps the application. Nothing running, or
-/// the setting off, asks nothing.
+/// ⌘Q with a command running only in a background tab of the older of two windows:
+/// it is still found, asked about once, and Cancel keeps the application. Nothing
+/// running, or the setting off, asks nothing.
 private func quittingAsksOnce(configuration: Configuration) -> Bool {
     var asking = configuration
     asking.behaviour.confirmBeforeClosingRunningSession = true
@@ -166,7 +166,7 @@ private func quittingAsksOnce(configuration: Configuration) -> Bool {
     shells = [first, second].map { $0.panes[$0.focusedPane]!.terminal }
     let idle = quit(controller) == .terminateNow && questions.isEmpty
 
-    guard startSleep(shells[0]), startSleep(shells[1]), first.newTab() else { return false }
+    guard startSleep(shells[0]), first.newTab() else { return false }
     shells.append(first.panes[first.focusedPane]!.terminal)
     let cancelled = quit(controller) == .terminateCancel && questions == ["Quit Nymbra?"]
         && !first.isClosed && !second.isClosed
