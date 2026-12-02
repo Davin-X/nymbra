@@ -227,6 +227,29 @@ func configurationSuite(_ h: Harness) {
     h.expect(zshrc.contains("${ZDOTDIR}/nymbra.zsh"),
              "and then the snippet, which is the only part that sends a mark")
 
+    // Nymbra started from a Nymbra shell inherits the generated directory as
+    // ZDOTDIR; taken for the user's own, the generated .zshenv sources itself.
+    let inherited = ["ZDOTDIR", "NYMBRA_USER_ZDOTDIR"].map {
+        ($0, ProcessInfo.processInfo.environment[$0])
+    }
+    setenv("ZDOTDIR", generated.path, 1)
+    for (outer, expected) in [("/tmp/user", "/tmp/user"), (generated.path, NSHomeDirectory())] {
+        setenv("NYMBRA_USER_ZDOTDIR", outer, 1)
+        h.equal(wanting.shellIntegration(in: support)?.environment["NYMBRA_USER_ZDOTDIR"] ?? "",
+                expected, "a nested launch finds the real startup files, not the generated ones")
+    }
+    unsetenv("NYMBRA_USER_ZDOTDIR")
+    h.equal(wanting.shellIntegration(in: support)?.environment["NYMBRA_USER_ZDOTDIR"] ?? "",
+            NSHomeDirectory(), "and so does one that lost NYMBRA_USER_ZDOTDIR")
+    setenv("NYMBRA_USER_ZDOTDIR", "/tmp/user", 1)
+    // A ZDOTDIR chosen by hand inside a Nymbra shell is still the user's.
+    setenv("ZDOTDIR", "/tmp/chosen", 1)
+    h.equal(wanting.shellIntegration(in: support)?.environment["NYMBRA_USER_ZDOTDIR"] ?? "",
+            "/tmp/chosen", "an inherited ZDOTDIR that is not generated is kept")
+    for (name, value) in inherited {
+        if let value { setenv(name, value, 1) } else { unsetenv(name) }
+    }
+
     // A real zsh, because it is macOS's /etc/zshrc that moves the history.
     let home = tempDirectory()
     defer { try? FileManager.default.removeItem(at: home) }

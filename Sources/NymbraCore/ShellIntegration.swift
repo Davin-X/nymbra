@@ -143,6 +143,20 @@ public struct ShellIntegration: Sendable {
         ])
     }
 
+    /// Where the user's own startup files are, going by the environment Nymbra
+    /// was started with. Started from a Nymbra shell, its `ZDOTDIR` is a
+    /// generated directory (perhaps another install's); using that as the
+    /// user's would make the generated `.zshenv` source itself without end.
+    public static func userZDOTDIR(inheritedFrom environment: [String: String]) -> String {
+        func isGenerated(_ path: String) -> Bool {
+            FileManager.default.fileExists(atPath: path + "/nymbra.zsh")
+        }
+        guard let inherited = environment["ZDOTDIR"] else { return NSHomeDirectory() }
+        guard isGenerated(inherited) else { return inherited }
+        if let user = environment["NYMBRA_USER_ZDOTDIR"], !isGenerated(user) { return user }
+        return NSHomeDirectory()
+    }
+
     /// The file every running shell reads before it draws a prompt, so a new
     /// style reaches open tabs without anything being typed into them. `nil`
     /// tells them to take their own prompt back.
@@ -388,8 +402,8 @@ extension Configuration {
     /// same as both settings being off.
     public func shellIntegration(
         in supportDirectory: URL = Configuration.supportDirectory,
-        userZDOTDIR: String = ProcessInfo.processInfo.environment["ZDOTDIR"]
-            ?? NSHomeDirectory()
+        userZDOTDIR: String = ShellIntegration.userZDOTDIR(
+            inheritedFrom: ProcessInfo.processInfo.environment)
     ) -> ShellIntegration? {
         let prompt = wantedPrompt
         guard behaviour.shellIntegration || prompt != nil else { return nil }
