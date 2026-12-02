@@ -15,7 +15,7 @@ CONTENTS="$APP/Contents"
 IDENTIFIER="io.nymbra.terminal"
 # The release workflow passes the tag's version; a local build gets the version
 # in this file. One source for the bundle's version, not two that can disagree.
-VERSION="${NYMBRA_VERSION:-0.2.0}"
+VERSION="${NYMBRA_VERSION:-0.2.1}"
 MINIMUM_MACOS="11.0"
 
 # The build number is the commit count: it only ever goes up, and there is no
