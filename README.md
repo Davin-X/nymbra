@@ -52,7 +52,7 @@ Nymbra is the terminal you leave open all day. It knows which folder each tab is
 - **Eight palettes that stay readable.** Dark, Ember, Fern, Violet, Light, Paper, Dawn and High contrast. Every colour clears WCAG AA (4.5:1) against its background. That's checked by the tests, and colours that programs pick are lifted to clear it too.
 - **Settings with a live preview.** The preview is a real terminal drawn with your font and palette. Pick a prompt style from the gallery and zsh tabs use it, without Nymbra touching your dotfiles.
 - **Correct input and output.** Input methods (Japanese, Chinese, Korean, dead keys, press-and-hold accents), synchronized output so editors redraw without tearing, mouse reporting, reflow on resize, and a command palette for everything in the menus.
-- **Nothing extra.** No account, no telemetry, no update pings, no third-party code. Settings are one JSON file you can read.
+- **Nothing extra.** No account, no telemetry, no third-party code. The only network request is the one **Check for Updates…** makes, when you choose it. Settings are one JSON file you can read.
 
 ## Tour
 
@@ -182,7 +182,7 @@ Loading never fails. A missing file means the defaults, a broken one means the d
 
 ## Privacy
 
-Nymbra makes no network requests. There is no account, no analytics and no update check. It reads its settings file and runs the shell you ask for. With shell integration on, it also saves your last 1,000 commands, with their folder, exit status and duration, as plain text in `timeline.json` beside the settings file (by default `~/Library/Application Support/Nymbra/`). A command that starts with a space is not saved. Delete the file while Nymbra is closed to clear the history. The one optional extra is the system notification for a finished command, which stays on your Mac.
+Nymbra sends nothing on its own. There is no account, no analytics and no update check at launch. The one request it can make is **Nymbra → Check for Updates…**, which asks GitHub for the newest release and offers its download page when there is a newer one; nothing is sent unless you choose it. It reads its settings file and runs the shell you ask for. With shell integration on, it also saves your last 1,000 commands, with their folder, exit status and duration, as plain text in `timeline.json` beside the settings file (by default `~/Library/Application Support/Nymbra/`). A command that starts with a space is not saved. Delete the file while Nymbra is closed to clear the history. The one optional extra is the system notification for a finished command, which stays on your Mac.
 
 ## Build from source
 

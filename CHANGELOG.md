@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Check for Updates…** in the Nymbra menu asks GitHub for the newest release
+  when you choose it, compares that tag with the running version, and offers the
+  download page when there is a newer one. Nothing is checked at launch and no
+  timer runs; this is the only request Nymbra makes.
+
 ### Fixed
 
 - Settings text is readable: the "Apply in zsh tabs" label was black on the dark

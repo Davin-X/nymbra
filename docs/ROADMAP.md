@@ -325,7 +325,9 @@ still running with its output intact.
   rebuilt, so the grant does not survive, and the prompt that would explain why
   never appears. A terminal that cannot read the user's files is not a terminal,
   so the `Info.plist` usage strings for the folders it asks for belong here too.
-- Tauri-free updater against GitHub Releases
+- A Tauri-free **automatic** updater against GitHub Releases. **Check for
+  Updates…** in the Nymbra menu only reports and opens the download page; it
+  does not replace the app.
 - `brew install --cask nymbra`
 - `THIRD_PARTY_NOTICES` and an in-app open-source licences screen
 
