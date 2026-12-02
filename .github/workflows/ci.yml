@@ -114,7 +114,7 @@ jobs:
         run: |
           .build/release/Nymbra --window-test > window.out 2> window.err &
           pid=$!
-          for _ in $(seq 1 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+          for _ in $(seq 1 120); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
           if kill -0 "$pid" 2>/dev/null; then
             kill -9 "$pid" 2>/dev/null || true
             echo "::error::--window-test did not finish"

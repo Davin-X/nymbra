@@ -153,7 +153,7 @@ final class TerminalTab {
         }
         container.needsDisplay = true
         // A tab in the back must not take the keyboard from the one in front.
-        if let host, host.container === container {
+        if let host, host.focusedTab == stripItem?.identifier {
             host.window.makeFirstResponder(target.view)
             host.focusedPaneDidChange()
         }
