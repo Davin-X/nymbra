@@ -44,6 +44,8 @@ enum AppMenu {
         root.submenu = menu
 
         menu.addItem(plain("About Nymbra", #selector(AppController.about(_:)), target: controller))
+        menu.addItem(plain("Check for Updates…", #selector(AppController.checkForUpdates(_:)),
+                           target: controller))
         menu.addItem(.separator())
         menu.addItem(command(.settings, #selector(AppController.showSettings(_:)),
                              target: controller, configuration: configuration))

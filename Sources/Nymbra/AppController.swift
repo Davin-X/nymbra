@@ -386,6 +386,79 @@ final class AppController: NSObject {
         ])
     }
 
+    /// One release, as much of it as the check reads.
+    private struct Release: Decodable {
+        let tagName: String
+        let htmlURL: URL
+
+        enum CodingKeys: String, CodingKey {
+            case tagName = "tag_name"
+            case htmlURL = "html_url"
+        }
+    }
+
+    /// Ask GitHub for the newest release, and only when the person asks.
+    ///
+    /// There is no timer and no check at launch: the README's promise that
+    /// Nymbra sends nothing on its own holds, and this request is made by a
+    /// click. It reaches GitHub, which sees the same IP any download would.
+    @objc func checkForUpdates(_ sender: Any?) {
+        guard let url = URL(string: "https://api.github.com/repos/Davin-X/nymbra/releases?per_page=1")
+        else { return }
+        var request = URLRequest(url: url)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.timeoutInterval = 15
+        URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
+            DispatchQueue.main.async { self?.reportUpdate(data: data, error: error) }
+        }.resume()
+    }
+
+    private func reportUpdate(data: Data?, error: Error?) {
+        let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        if let error {
+            showUpdateAlert(title: "Could not check for updates",
+                            detail: "GitHub could not be reached.\n\n\(error.localizedDescription)")
+            return
+        }
+        guard let data,
+              let releases = try? JSONDecoder().decode([Release].self, from: data),
+              let latest = releases.first
+        else {
+            showUpdateAlert(title: "Could not check for updates",
+                            detail: "GitHub's reply could not be read.")
+            return
+        }
+        guard UpdateCheck.version(from: current) != nil else {
+            showUpdateAlert(title: "Could not check for updates",
+                            detail: "This build does not know its own version.")
+            return
+        }
+        guard UpdateCheck.isNewer(latest.tagName, than: current) else {
+            showUpdateAlert(title: "Nymbra is up to date",
+                            detail: "You are running \(current), the newest release.")
+            return
+        }
+
+        let offered = latest.tagName.hasPrefix("v") ? String(latest.tagName.dropFirst()) : latest.tagName
+        let alert = NSAlert()
+        alert.messageText = "Nymbra \(offered) is available"
+        alert.informativeText = "You are running \(current). The download is not notarized; "
+            + "the README explains the first launch."
+        alert.addButton(withTitle: "Download")
+        alert.addButton(withTitle: "Later")
+        if alert.runModal() == .alertFirstButtonReturn {
+            NSWorkspace.shared.open(latest.htmlURL)
+        }
+    }
+
+    private func showUpdateAlert(title: String, detail: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+
     @objc func openProjectPage(_ sender: Any?) {
         guard let url = URL(string: "https://github.com/Davin-X/nymbra") else { return }
         NSWorkspace.shared.open(url)

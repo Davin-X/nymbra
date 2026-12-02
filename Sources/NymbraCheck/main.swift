@@ -23,5 +23,6 @@ shortcutSuite(harness)
 ptySuite(harness)
 paneLayoutSuite(harness)
 promptStyleSuite(harness)
+updateSuite(harness)
 
 exit(harness.report())
