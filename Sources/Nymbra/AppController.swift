@@ -158,12 +158,6 @@ final class AppController: NSObject {
         alert.runModal()
     }
 
-    private func noteExit(of window: TerminalWindow) {
-        // The window stays open showing the final output, which is what a person
-        // wants after a build fails. It just stops being a live session.
-        _ = window
-    }
-
     /// Panes: the window keeps the keyboard, and the pane under it moves.
     ///
     /// Each of these is one line because the decision is not here — it is in
@@ -177,14 +171,15 @@ final class AppController: NSObject {
         activeWindow?.split(.stacked)
     }
 
-    /// ⌘W. The pane the keyboard is in, and the window when it is the last one:
-    /// "close the thing I am typing into" is what a person means by it, and with
-    /// one pane on screen that is the window.
+    /// ⌘W. The pane the keyboard is in; the tab when that is its only pane; the
+    /// window when that is its only tab. "Close the thing I am typing into".
     @objc func closePane(_ sender: Any?) {
         guard let window = activeWindow else { return }
         // Count first: `closeFocusedPane()` is also false when the person says Cancel.
         if window.layout.count > 1 {
             window.closeFocusedPane()
+        } else if window.tabCount > 1 {
+            window.closeFocusedTab()
         } else {
             window.window.performClose(nil)
         }
@@ -240,7 +235,15 @@ final class AppController: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: item)
     }
 
+    /// Write a change still waiting out its debounce; quitting cannot wait.
+    func flushPendingSave() {
+        guard let pendingSave, !pendingSave.isCancelled else { return }
+        pendingSave.cancel()
+        save()
+    }
+
     private func save() {
+        pendingSave = nil
         configuration.updatePromptStyle()
         for window in windows { window.redrawPrompts() }
         do {
@@ -486,7 +489,10 @@ final class AppController: NSObject {
     /// Reveal the settings file, so "where do these settings live?" has an
     /// answer a person can look at.
     @objc func revealSettingsFile(_ sender: Any?) {
-        try? configuration.save()
+        flushPendingSave()
+        if !FileManager.default.fileExists(atPath: Configuration.defaultURL.path) {
+            try? configuration.save()
+        }
         NSWorkspace.shared.activateFileViewerSelecting([Configuration.defaultURL])
     }
 }

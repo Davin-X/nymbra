@@ -14,6 +14,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A shell exiting in a pane you are not typing into, or in a background tab, no
   longer moves the keyboard.
 - Cancel on "Close this pane?" no longer goes on to ask about closing the window.
+- ⌘W on a tab's only pane closes that tab, not the whole window.
+- A settings file that cannot be read is copied to `config.json.bak` before it is
+  replaced, and opening or revealing it no longer rewrites it.
+- A setting changed just before quitting is saved.
+- Shell integration works when your zsh files move `ZDOTDIR`, and they run with
+  your own `ZDOTDIR`.
+- Clicking a pane focuses it while a program is reading the mouse, and
+  Shift-drag selects there.
+- A selection stays on its text while the screen scrolls, and copies lines that
+  have moved out of view.
+- Programs that track the pointer get hover movement, and a trackpad no longer
+  floods them with scroll events.
+- Tab stops reach into the new columns after a window is widened.
+- Soft reset (`CSI ! p`) works, and resetting the cursor style returns to your
+  configured cursor.
 
 ## [0.2.1] — 2026-12-02
 

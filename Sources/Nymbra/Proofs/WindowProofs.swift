@@ -87,18 +87,40 @@ func runWindowTest(configuration: Configuration) -> Bool { // swiftlint:disable:
     let quitAsks = quittingAsksOnce(configuration: configuration)
     let exitFocus = exitingPaneLeavesFocusAlone(configuration: quiet)
 
+    let quitSaves = quittingSavesTheLastChange(configuration: quiet)
+
     print("window-test\tclosed=\(first.isClosed) reopened=\(second !== first) "
           + "shellAlive=\(alive) ranCommand=\(ran) minSize=\(flag(hasFloor)) cancelKept=\(flag(cancelKept)) "
-          + "quitAsks=\(flag(quitAsks)) exitFocus=\(flag(exitFocus)) "
+          + "quitAsks=\(flag(quitAsks)) exitFocus=\(flag(exitFocus)) quitSaves=\(flag(quitSaves)) "
           + "floor=\(Int(declared.width))x\(Int(declared.height)) grid=\(floorGrid.cols)x\(floorGrid.rows)")
 
     for pane in first.panes.values { pane.terminal.terminate() }
     for pane in second.panes.values { pane.terminal.terminate() }
-    return ran && alive && hasFloor && cancelKept && quitAsks && exitFocus
+    return ran && alive && hasFloor && cancelKept && quitAsks && exitFocus && quitSaves
+}
+
+/// A setting changed just before quitting is still waiting out its debounce.
+private func quittingSavesTheLastChange(configuration: Configuration) -> Bool {
+    let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("nymbra-quit-\(UUID().uuidString)/config.json")
+    let previous = ProcessInfo.processInfo.environment["NYMBRA_CONFIG"]
+    setenv("NYMBRA_CONFIG", url.path, 1)
+    defer {
+        if let previous { setenv("NYMBRA_CONFIG", previous, 1) } else { unsetenv("NYMBRA_CONFIG") }
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    }
+    var changed = configuration
+    changed.appearance.fontSize = 21
+    let controller = AppController(configuration: configuration)
+    controller.apply(changed)
+    let delegate: NSApplicationDelegate = AppDelegate(controller: controller)
+    delegate.applicationWillTerminate?(Notification(name: NSApplication.willTerminateNotification))
+    return Configuration.load(from: url).configuration.appearance.fontSize == 21
 }
 
 /// ⌘W in a split with a command running, answered Cancel: one question about the
-/// pane, and nothing after it. With one idle pane left, ⌘W still closes the window.
+/// pane, and nothing after it. With one idle pane left it closes the tab while
+/// there are others, and the window when it is the last.
 private func cancellingPaneCloseDoesNothing(configuration: Configuration) -> Bool {
     var asking = configuration
     asking.behaviour.confirmBeforeClosingRunningSession = true
@@ -120,7 +142,10 @@ private func cancellingPaneCloseDoesNothing(configuration: Configuration) -> Boo
     confirmAnswer = { _ in true }
     controller.closePane(nil)
     guard window.layout.count == 1, !window.isClosed else { return false }
-    // The remaining shell may still be starting; it has nothing in front, so no question.
+    // The remaining shells may still be starting; nothing is in front, so no question.
+    guard window.newTab() else { return false }
+    controller.closePane(nil)
+    guard window.tabCount == 1, !window.isClosed else { return false }
     controller.closePane(nil)
     return kept && window.isClosed
 }
@@ -308,7 +333,10 @@ func runSplitTest(configuration: Configuration) -> Bool { // swiftlint:disable:t
     func ownMarkerOnly() -> Bool {
         ids.enumerated().allSatisfy { index, id in
             let dump = window.panes[id]!.terminal.screen.dump()
-            guard dump.contains("NYMBRA_PANE_\(index)_OK") else { return false }
+            // A line of its own: the typed command holds the marker before it has run.
+            guard dump.split(separator: "\n").contains(where: {
+                $0.trimmingCharacters(in: .whitespaces) == "NYMBRA_PANE_\(index)_OK"
+            }) else { return false }
             return !ids.enumerated().contains { other, _ in
                 other != index && dump.contains("NYMBRA_PANE_\(other)_OK")
             }

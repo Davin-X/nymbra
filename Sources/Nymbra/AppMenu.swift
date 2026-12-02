@@ -66,9 +66,9 @@ enum AppMenu {
     /// ordinary platform behaviour, which is the point: a terminal that cannot
     /// open a second window is not one you can work in.
     ///
-    /// ⌘W closes the focused *pane*, and the window only when it is the last
-    /// one — which is what a person means by it, and why "Close Window" here is
-    /// ⇧⌘W. The Window menu has no key equivalent for closing for the same
+    /// ⌘W closes the focused *pane*, the tab when that was its only pane, and the
+    /// window only with its last tab — which is what a person means by it, and why
+    /// "Close Window" here is ⇧⌘W. The Window menu has no key equivalent for closing for the same
     /// reason: a menu may not advertise a chord that the File menu takes first.
     private static func fileMenu(controller: AppController,
                                  configuration: Configuration) -> NSMenuItem {

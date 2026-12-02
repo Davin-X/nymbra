@@ -30,6 +30,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.confirmQuit() ? .terminateNow : .terminateCancel
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        controller.flushPendingSave()
+    }
+
     /// A Dock click, or `open` on the bundle, brings back a window: the one that
     /// is still open, or a new one if they are all gone.
     func applicationShouldHandleReopen(_ sender: NSApplication,

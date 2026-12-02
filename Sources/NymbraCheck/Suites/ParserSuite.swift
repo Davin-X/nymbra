@@ -187,6 +187,37 @@ func parserSuite(_ h: Harness) {
 
     do {
         let t = Recorder()
+        t.feed(String(repeating: "line\r\n", count: 40))
+        let history = t.screen.scrollback.count
+        t.feed("\u{1B}[?25l\u{1B}[4h\u{1B}[!p")
+        h.expect(history > 0 && t.screen.scrollback.count == history, "DECSTR keeps the history")
+        h.equal(t.row(0), "line", "DECSTR keeps the screen")
+        h.expect(t.screen.cursor.visible && !t.screen.insertMode, "DECSTR resets the modes")
+    }
+
+    do {
+        let t = Recorder()
+        func drawn() -> Screen.CursorStyle { t.screen.effectiveCursorStyle(preference: .bar, blinks: false) }
+        t.feed("\u{1B}[2 q\u{1B}[0 q")
+        h.equal(drawn(), .bar, "DECSCUSR 0 gives the shape back to the preference")
+        t.feed("\u{1B}[2 q\u{1B}c")
+        h.equal(drawn(), .bar, "a full reset does too")
+    }
+
+    do {
+        let t = Recorder()
+        t.screen.resize(rows: 5, cols: 40)
+        t.screen.resize(rows: 5, cols: 120)
+        t.feed("\u{1B}[1;49H\t")
+        h.equal(t.screen.cursor.col, 56, "columns added by a resize have tab stops")
+        t.feed("\u{1B}[?1049h")
+        t.screen.resize(rows: 5, cols: 160)
+        t.feed("\u{1B}[1;129H\t")
+        h.equal(t.screen.cursor.col, 136, "on the alternate screen too")
+    }
+
+    do {
+        let t = Recorder()
         t.feed("\u{1B}[3 q")
         h.equal(t.screen.cursor.style, .underlineBlink, "DECSCUSR 3 is a blinking underline")
         t.feed("\u{1B}[4 q")

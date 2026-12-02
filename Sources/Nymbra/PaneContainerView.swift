@@ -10,8 +10,6 @@ import NymbraCore
 /// arithmetic lives in `PaneLayout`, where it is asserted without a window. What
 /// is left here reports rather than decides, which is why it is short.
 final class PaneContainerView: NSView {
-    /// A click landed in a pane, or the keyboard moved into one.
-    var onFocusRequest: ((PaneID) -> Void)?
     /// A divider is being dragged, to this position in points along its axis.
     var onDividerMoved: ((PaneLayout.Divider, Double) -> Void)?
 

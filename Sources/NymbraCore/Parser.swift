@@ -345,7 +345,7 @@ public final class Parser {
 
         // Sequences that carry intermediates, which are otherwise unimplemented.
         if intermediates == [0x21], final == 0x70 {     // CSI ! p  DECSTR
-            screen.reset()
+            screen.softReset()
             return
         }
         if intermediates == [0x24], final == 0x70, isPrivate {   // CSI ? Ps $ p  DECRQM
@@ -354,7 +354,12 @@ public final class Parser {
             return
         }
         if intermediates == [0x20], final == 0x71 {     // CSI SP q DECSCUSR
-            if let style = Screen.CursorStyle(decscusr: value(0, 0)) { screen.setCursorStyle(style) }
+            let shape = value(0, 0)
+            if shape == 0 {
+                screen.resetCursorStyle()
+            } else if let style = Screen.CursorStyle(decscusr: shape) {
+                screen.setCursorStyle(style)
+            }
             return
         }
         guard intermediates.isEmpty else { return }

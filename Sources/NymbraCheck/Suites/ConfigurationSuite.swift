@@ -64,6 +64,22 @@ func configurationSuite(_ h: Harness) {
         h.expect(false, "writing a configuration to a temporary file")
     }
 
+    let broken = tempURL()
+    let backup = broken.appendingPathExtension("bak")
+    do {
+        try Data(#"{"colours": {"preset": "paper"},}x"#.utf8).write(to: broken)
+        try Configuration().save(to: broken)
+        h.equal(try String(contentsOf: backup, encoding: .utf8), #"{"colours": {"preset": "paper"},}x"#,
+                "saving over a file that does not parse keeps a copy of it")
+        try Configuration().save(to: broken)
+        h.expect(try String(contentsOf: backup, encoding: .utf8).hasSuffix("x"),
+                 "a later save of a good file leaves that copy alone")
+        try FileManager.default.removeItem(at: broken)
+        try FileManager.default.removeItem(at: backup)
+    } catch {
+        h.expect(false, "saving over a broken configuration")
+    }
+
     // MARK: Reset
 
     var editedSections = Configuration()
@@ -232,6 +248,30 @@ func configurationSuite(_ h: Harness) {
         h.equal(printed.split(separator: "\n").last.map(String.init) ?? "", expected,
                 "the history stays in the user's own file")
     }
+
+    // A user whose `.zshenv` moves ZDOTDIR still gets their files, and Nymbra's.
+    let moved = home.appendingPathComponent("moved"), config = moved.appendingPathComponent("cfg")
+    try? FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+    for (name, text) in [(".zshenv", "export ZDOTDIR=$HOME/cfg"),
+                         ("cfg/.zprofile", "PROFILE=ran"),
+                         ("cfg/.zshrc", "RC=$ZDOTDIR")] {
+        try? text.write(to: moved.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+    let zsh = Process(), output = Pipe()
+    zsh.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    zsh.arguments = ["-l", "-i", "-c",
+                     "print -r -- $PROFILE $RC ${+functions[__nymbra_encode]} $ZDOTDIR $NYMBRA_USER_ZDOTDIR"]
+    zsh.environment = ["HOME": moved.path, "ZDOTDIR": generated.path,
+                       "NYMBRA_USER_ZDOTDIR": moved.path]
+    zsh.standardInput = FileHandle.nullDevice
+    zsh.standardOutput = output
+    zsh.standardError = FileHandle.nullDevice
+    try? zsh.run()
+    let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    zsh.waitUntilExit()
+    h.equal(printed.split(separator: "\n").last.map(String.init) ?? "",
+            "ran \(config.path) 1 \(generated.path) \(config.path)",
+            "a ZDOTDIR set by the user's .zshenv is followed without losing the marks")
 
     // A real zsh draws each prompt inside and outside a repository.
     let repo = home.appendingPathComponent("repo")

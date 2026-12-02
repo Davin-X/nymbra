@@ -57,7 +57,6 @@ final class TerminalTab {
         let frame = NSRect(x: 0, y: 0, width: 1000, height: 640)
         self.container = PaneContainerView(frame: frame)
         container.dividerColour = Theme(configuration).divider
-        container.onFocusRequest = { [weak self] pane in self?.focus(pane) }
         container.onDividerMoved = { [weak self] divider, position in
             self?.moveDivider(divider, to: position)
         }
@@ -276,10 +275,6 @@ final class TerminalTab {
         guard configuration.behaviour.confirmBeforeClosingRunningSession,
               !runningJobs.isEmpty else { return true }
         return confirm(what: what, detail: closeDetail)
-    }
-
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        confirmClose(what: "Close this tab?")
     }
 
     private func confirmClosing(pane: PaneID) -> Bool {

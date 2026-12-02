@@ -470,11 +470,89 @@ func runInputTest(configuration: Configuration) -> Bool { // swiftlint:disable:t
     view.screenDidUpdate()
     let released = !view.isHoldingFrame
 
+    let mouse = mouseChecks(window)
+
     let ok = composing && drawn && atCursor && committed && cleared && letter && control
-        && arrow && enter && held && released
+        && arrow && enter && held && released && mouse.passed
     print("input-test\tcomposing=\(flag(composing)) drawn=\(flag(drawn)) atCursor=\(flag(atCursor)) "
           + "committed=\(flag(committed)) cleared=\(flag(cleared)) letter=\(flag(letter)) "
           + "control=\(flag(control)) arrow=\(flag(arrow)) enter=\(flag(enter)) "
-          + "held=\(flag(held)) released=\(flag(released))")
+          + "held=\(flag(held)) released=\(flag(released)) " + mouse.report)
     return ok
+}
+
+/// The mouse, with a program asking for it and without: real events into a real
+/// view, with the bytes captured instead of sent.
+private func mouseChecks(_ window: TerminalWindow) -> (passed: Bool, report: String) {
+    guard window.split(.sideBySide), let view = window.focusedView,
+          let other = window.panes.values.map(\.view).first(where: { $0 !== view }),
+          let pane = window.panes[window.focusedPane] else { return (false, "mouse=0") }
+    // Let both prompts arrive. The checks below never turn the run loop, so
+    // nothing but them writes to the screen from here on.
+    RunLoop.main.run(until: Date().addingTimeInterval(1))
+    var sent: [[UInt8]] = []
+    view.onInput = { sent.append($0) }
+    other.onInput = { _ in }
+    let parser = pane.terminal.parser
+    func show(_ text: String) {
+        parser.feed(text)
+        view.screenDidUpdate()
+    }
+    // A point in the middle of a cell near the top left.
+    func point(_ col: Int, _ row: Int, in target: TermView) -> NSPoint {
+        let width = (target.bounds.width - 28) / CGFloat(target.cols)
+        let height = (target.bounds.height - 20) / CGFloat(target.rows)
+        return target.convert(NSPoint(x: 14 + (CGFloat(col) + 0.5) * width,
+                                      y: target.bounds.height - 10 - (CGFloat(row) + 0.5) * height),
+                              to: nil)
+    }
+    func mouse(_ type: NSEvent.EventType, _ col: Int, _ row: Int, in target: TermView,
+               modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
+        NSEvent.mouseEvent(with: type, location: point(col, row, in: target), modifierFlags: modifiers,
+                           timestamp: 0, windowNumber: window.window.windowNumber, context: nil,
+                           eventNumber: 0, clickCount: type == .mouseMoved ? 0 : 1, pressure: 1)!
+    }
+
+    // A click focuses the pane even when its program takes the mouse.
+    show("\u{1B}c\u{1B}[?1000h\u{1B}[?1006h")
+    window.window.makeFirstResponder(other)
+    other.onFocus?()
+    let startedElsewhere = window.focusedView === other
+    view.mouseDown(with: mouse(.leftMouseDown, 1, 0, in: view))
+    view.mouseUp(with: mouse(.leftMouseUp, 1, 0, in: view))
+    let focuses = startedElsewhere && window.focusedView === view && window.window.firstResponder === view && sent.count == 2
+
+    // Shift selects past the program.
+    show("pick me")
+    sent.removeAll()
+    view.mouseDown(with: mouse(.leftMouseDown, 0, 0, in: view, modifiers: .shift))
+    view.mouseDragged(with: mouse(.leftMouseDragged, 3, 0, in: view, modifiers: .shift))
+    view.mouseUp(with: mouse(.leftMouseUp, 3, 0, in: view))
+    let shiftSelects = view.selectedText == "pick" && sent.isEmpty
+
+    // The selection stays on its text while output pushes it into history.
+    show("\u{1B}[?1000l" + String(repeating: "\r\nmore", count: view.rows + 5))
+    let follows = view.selectedText == "pick"
+
+    // Many small trackpad deltas are one report a line, not one an event.
+    show("\u{1B}[?1000h")
+    sent.removeAll()
+    for _ in 0..<12 {
+        if let scroll = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                wheel1: 3, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)) {
+            view.scrollWheel(with: scroll)
+        }
+    }
+    let trackpad = (1...3).contains(sent.count)
+
+    // Any-event tracking hears a bare move, once per cell.
+    show("\u{1B}[?1003h")
+    sent.removeAll()
+    view.updateTrackingAreas()
+    for col in [2, 2, 3] { view.mouseMoved(with: mouse(.mouseMoved, col, 1, in: view)) }
+    let hovers = view.trackingAreas.contains { $0.options.contains(.mouseMoved) } && sent.count == 2
+
+    return (focuses && shiftSelects && follows && trackpad && hovers,
+            "focusClick=\(flag(focuses)) shiftSelect=\(flag(shiftSelects)) follows=\(flag(follows)) "
+            + "trackpad=\(flag(trackpad)) hover=\(flag(hovers))")
 }

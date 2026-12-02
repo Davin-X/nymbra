@@ -164,16 +164,11 @@ public struct ShellIntegration: Sendable {
     /// One generated startup file: the user's own, then — for the interactive
     /// one — the snippet.
     ///
-    /// `NYMBRA_USER_ZDOTDIR` is the user's ZDOTDIR at Nymbra launch time (or $HOME
-    /// if unset). The generated startup files use this to find the user's actual
-    /// startup files, because by the time they run, $ZDOTDIR has been changed to
-    /// Nymbra's generated directory. This way a user who sets ZDOTDIR in their
-    /// environment gets their startup files loaded from the right place.
+    /// zsh looks `$ZDOTDIR` up again for every file, so the user's file runs with
+    /// their own value (unset when they had none) and Nymbra's is put back after
+    /// it. A file of theirs that moves `ZDOTDIR` is followed: the new place goes
+    /// into `NYMBRA_USER_ZDOTDIR`, which is where the next file is read from.
     private static func startup(named name: String) -> String {
-        // Use NYMBRA_USER_ZDOTDIR (the user's ZDOTDIR at Nymbra launch time) to
-        // find their actual startup files. Fall back to the shell's $ZDOTDIR (which
-        // at this point is Nymbra's generated directory) and then $HOME.
-        let original = "${NYMBRA_USER_ZDOTDIR:-${ZDOTDIR:-$HOME}}/\(name)"
         // macOS's /etc/zshrc has already put the history under $ZDOTDIR, which is
         // Nymbra's. Put it back before the user's file, which may set its own.
         let historyLine = name == ".zshrc"
@@ -190,7 +185,11 @@ public struct ShellIntegration: Sendable {
         # status, and that is fine: zsh does not look at the status of a startup
         # file. Measured, under `err_return` and under `set -e`, rather than
         # assumed — see the changelog.
-        \(historyLine)[[ -r "\(original)" ]] && source "\(original)"
+        \(historyLine)typeset -g __nymbra_zdotdir=$ZDOTDIR
+        if [[ ${NYMBRA_USER_ZDOTDIR:-$HOME} == $HOME ]]; then unset ZDOTDIR; else ZDOTDIR=$NYMBRA_USER_ZDOTDIR; fi
+        [[ -r "${ZDOTDIR:-$HOME}/\(name)" ]] && source "${ZDOTDIR:-$HOME}/\(name)"
+        export NYMBRA_USER_ZDOTDIR=${ZDOTDIR:-$HOME} ZDOTDIR=$__nymbra_zdotdir
+        unset __nymbra_zdotdir
         \(snippetLine)
         """
     }
