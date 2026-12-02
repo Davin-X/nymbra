@@ -7,7 +7,12 @@ import AppKit
 /// to take in the background. A headless test cannot answer a modal question, so
 /// it switches the confirmation off rather than faking a click — which is why the
 /// setting exists and why the tests are explicit about setting it.
+///
+/// The one exception is a test of what a refusal does, which sets `confirmAnswer`.
+var confirmAnswer: ((_ what: String) -> Bool)?
+
 func confirm(what: String, detail: String) -> Bool {
+    if let confirmAnswer { return confirmAnswer(what) }
     let alert = NSAlert()
     alert.messageText = what
     alert.informativeText = detail

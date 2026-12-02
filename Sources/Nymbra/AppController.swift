@@ -182,7 +182,10 @@ final class AppController: NSObject {
     /// one pane on screen that is the window.
     @objc func closePane(_ sender: Any?) {
         guard let window = activeWindow else { return }
-        if !window.closeFocusedPane() {
+        // Count first: `closeFocusedPane()` is also false when the person says Cancel.
+        if window.layout.count > 1 {
+            window.closeFocusedPane()
+        } else {
             window.window.performClose(nil)
         }
     }

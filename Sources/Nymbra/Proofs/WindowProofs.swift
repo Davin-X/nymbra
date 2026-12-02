@@ -83,13 +83,49 @@ func runWindowTest(configuration: Configuration) -> Bool { // swiftlint:disable:
     let hasFloor = declared.width > 0 && declared.height > 0
         && floorGrid.rows >= 10 && floorGrid.cols >= 30
 
+    let cancelKept = cancellingPaneCloseDoesNothing(configuration: configuration)
+
     print("window-test\tclosed=\(first.isClosed) reopened=\(second !== first) "
-          + "shellAlive=\(alive) ranCommand=\(ran) minSize=\(flag(hasFloor)) "
+          + "shellAlive=\(alive) ranCommand=\(ran) minSize=\(flag(hasFloor)) cancelKept=\(flag(cancelKept)) "
           + "floor=\(Int(declared.width))x\(Int(declared.height)) grid=\(floorGrid.cols)x\(floorGrid.rows)")
 
     for pane in first.panes.values { pane.terminal.terminate() }
     for pane in second.panes.values { pane.terminal.terminate() }
-    return ran && alive && hasFloor
+    return ran && alive && hasFloor && cancelKept
+}
+
+/// ⌘W in a split with a command running, answered Cancel: one question about the
+/// pane, and nothing after it. With one idle pane left, ⌘W still closes the window.
+private func cancellingPaneCloseDoesNothing(configuration: Configuration) -> Bool {
+    var asking = configuration
+    asking.behaviour.confirmBeforeClosingRunningSession = true
+
+    var questions: [String] = []
+    confirmAnswer = { questions.append($0); return false }
+    defer { confirmAnswer = nil }
+
+    let controller = AppController(configuration: asking)
+    guard let window = controller.makeWindow(), window.split(.sideBySide) else { return false }
+    defer { for pane in window.panes.values { pane.terminal.terminate() } }
+
+    let busy = window.panes[window.focusedPane]!.terminal
+    busy.send("sleep 30\n")
+    let deadline = Date().addingTimeInterval(10)
+    while !busy.hasForegroundJob && Date() < deadline {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    }
+    guard busy.hasForegroundJob else { return false }
+
+    controller.closePane(nil)
+    let kept = questions == ["Close this pane?"] && window.layout.count == 2 && !window.isClosed
+
+    // Accept this one, leaving a single idle pane.
+    confirmAnswer = { _ in true }
+    controller.closePane(nil)
+    guard window.layout.count == 1, !window.isClosed else { return false }
+    // The remaining shell may still be starting; it has nothing in front, so no question.
+    controller.closePane(nil)
+    return kept && window.isClosed
 }
 
 /// Four panes, four shells, and nothing shared between them.
