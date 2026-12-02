@@ -305,8 +305,8 @@ public struct ShellIntegration: Sendable {
     # Prepended rather than appended: the status being reported is the command's,
     # and a prompt framework's own precmd has run commands of its own by the time
     # an appended hook would get to look at $?.
-    precmd_functions=(__nymbra_precmd $precmd_functions)
-    preexec_functions=(__nymbra_preexec $preexec_functions)
+    precmd_functions=(__nymbra_precmd ${precmd_functions-})
+    preexec_functions=(__nymbra_preexec ${preexec_functions-})
     """#
 
     /// The part that gives zsh the prompt the person picked.
@@ -360,7 +360,7 @@ public struct ShellIntegration: Sendable {
           ;;
       esac
     }
-    precmd_functions=(__nymbra_prompt_precmd $precmd_functions)
+    precmd_functions=(__nymbra_prompt_precmd ${precmd_functions-})
 
     # Nymbra sends SIGWINCH after a style change, so a waiting prompt redraws at
     # once; what is half typed stays. Someone's own handler is left alone, and

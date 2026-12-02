@@ -313,14 +313,16 @@ func configurationSuite(_ h: Harness) {
     git(["init", "-q", "-b", "a.b|%n)", repo.path])
     git(["-C", repo.path, "commit", "-q", "--allow-empty", "-m", "t"])
     try? "".write(to: home.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
-    func drawn(_ style: PromptStyle, in folder: URL) -> String {
+    func drawn(_ style: PromptStyle, in folder: URL, marks: Bool = false,
+               before: String = "") -> String {
         var configuration = Configuration()
+        configuration.behaviour.shellIntegration = marks
         configuration.appearance.promptStyle = style.rawValue
         configuration.appearance.promptStyleApplied = true
         let integration = configuration.shellIntegration(in: support, userZDOTDIR: home.path)
         let zsh = Process(), output = Pipe()
         zsh.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        zsh.arguments = ["-i", "-c", "for f in $precmd_functions; do $f; done; "
+        zsh.arguments = ["-i", "-c", before + "for f in $precmd_functions; do $f; done; "
             + "print -r -- \"${(%%)PROMPT}\""]
         var environment = integration?.environment ?? [:]
         environment["HOME"] = home.path
@@ -329,7 +331,7 @@ func configurationSuite(_ h: Harness) {
         zsh.currentDirectoryURL = folder
         zsh.standardInput = FileHandle.nullDevice
         zsh.standardOutput = output
-        zsh.standardError = FileHandle.nullDevice
+        zsh.standardError = output
         try? zsh.run()
         let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         zsh.waitUntilExit()
@@ -353,6 +355,13 @@ func configurationSuite(_ h: Harness) {
     let head = git(["-C", repo.path, "rev-parse", "--short", "HEAD"])
     h.expect(drawn(.git, in: repo).contains("git:(\(head))"), "a detached HEAD shows its commit")
     git(["-C", repo.path, "checkout", "-q", "a.b|%n)"])
+
+    try? "setopt nounset".write(to: home.appendingPathComponent(".zshrc"),
+                                atomically: true, encoding: .utf8)
+    let strict = drawn(.git, in: repo, marks: true,
+                       before: "for f in $preexec_functions; do $f ls; done; ")
+    h.expect(strict.contains("git:(a.b|%n)") && strict.contains("133;C")
+             && !strict.contains("parameter not set"), "integration loads under nounset")
 
     // A shell that is already running follows the setting, and gets its own
     // prompt back when the style is turned off.
