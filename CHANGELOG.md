@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nymbra started from inside a Nymbra shell loads your own zsh files, instead of
   the generated ones loading themselves until zsh gives up. With shell
   integration off, its shells no longer load the generated files at all.
+- The prompt names the branch of a repository with no commit yet, and shows the
+  short commit instead of `HEAD` when the head is detached.
 - Clicking a pane focuses it while a program is reading the mouse, and
   Shift-drag selects there.
 - A selection stays on its text while the screen scrolls, and copies lines that

@@ -298,18 +298,20 @@ func configurationSuite(_ h: Harness) {
 
     // A real zsh draws each prompt inside and outside a repository.
     let repo = home.appendingPathComponent("repo")
-    let git = Process()
-    git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-    git.arguments = ["init", "-q", "-b", "a.b|%n)", repo.path]
-    try? git.run()
-    git.waitUntilExit()
-    let commit = Process()
-    commit.executableURL = git.executableURL
-    commit.arguments = ["-C", repo.path, "-c", "user.name=t", "-c", "user.email=t@t.invalid",
-                        "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
-                        "commit", "-q", "--allow-empty", "-m", "t"]
-    try? commit.run()
-    commit.waitUntilExit()
+    @discardableResult
+    func git(_ arguments: [String]) -> String {
+        let git = Process(), output = Pipe()
+        git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        git.arguments = ["-c", "user.name=t", "-c", "user.email=t@t.invalid",
+                         "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"] + arguments
+        git.standardOutput = output
+        try? git.run()
+        let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        git.waitUntilExit()
+        return printed.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    git(["init", "-q", "-b", "a.b|%n)", repo.path])
+    git(["-C", repo.path, "commit", "-q", "--allow-empty", "-m", "t"])
     try? "".write(to: home.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
     func drawn(_ style: PromptStyle, in folder: URL) -> String {
         var configuration = Configuration()
@@ -343,6 +345,14 @@ func configurationSuite(_ h: Harness) {
             h.expect(inside.contains("a.b|%n)"), "\(style.rawValue) prints the branch as it is")
         }
     }
+
+    let unborn = home.appendingPathComponent("unborn")
+    git(["init", "-q", "-b", "fresh", unborn.path])
+    h.expect(drawn(.git, in: unborn).contains("git:(fresh)"), "a repository with no commit names its branch")
+    git(["-C", repo.path, "checkout", "-q", "--detach"])
+    let head = git(["-C", repo.path, "rev-parse", "--short", "HEAD"])
+    h.expect(drawn(.git, in: repo).contains("git:(\(head))"), "a detached HEAD shows its commit")
+    git(["-C", repo.path, "checkout", "-q", "a.b|%n)"])
 
     // A shell that is already running follows the setting, and gets its own
     // prompt back when the style is turned off.

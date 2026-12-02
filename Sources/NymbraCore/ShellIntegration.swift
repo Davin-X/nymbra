@@ -340,8 +340,8 @@ public struct ShellIntegration: Sendable {
         fi
       fi
       (( __nymbra_style_on && __nymbra_style_branch )) || return 0
-      # `--abbrev-ref HEAD` answers with the branch name even in a worktree, and
-      # prints nothing outside a repository. Stderr is dropped: "not a git
+      # `symbolic-ref` names the branch, even before its first commit; a detached
+      # HEAD has none, so its short commit is shown. Stderr is dropped: "not a git
       # repository" is not a problem to report on every prompt.
       #
       # Git is deliberately not run inside the folders macOS protects
@@ -353,8 +353,8 @@ public struct ShellIntegration: Sendable {
           psvar[1]=''
           ;;
         *)
-          # A repository with no commit yet fails but still prints "HEAD".
-          psvar[1]=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || psvar[1]=''
+          psvar[1]=$(git symbolic-ref --short -q HEAD 2>/dev/null ||
+                     git rev-parse --short HEAD 2>/dev/null) || psvar[1]=''
           ;;
       esac
     }
