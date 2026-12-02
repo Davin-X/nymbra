@@ -1137,6 +1137,9 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
         updateAllLabels()
     }
 
+    /// Commands in the foreground in any tab, which closing the window ends.
+    var runningCommandCount: Int { tabs.values.flatMap { $0.runningJobs }.count }
+
     // MARK: - NSWindowDelegate
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -1144,7 +1147,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
         // command is ended by it. The question is asked once for the window
         // rather than once per tab, because the person is closing one thing —
         // and the count is of commands, not of tabs holding them.
-        let running = tabs.values.flatMap { $0.runningJobs }.count
+        let running = runningCommandCount
         guard configuration.behaviour.confirmBeforeClosingRunningSession,
               running > 0 else { return true }
         return confirm(what: "Close this window?",

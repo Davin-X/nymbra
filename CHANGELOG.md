@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Quitting (⌘Q, the Dock, logging out) asks once before ending running commands,
+  when confirm-before-closing is on; Cancel keeps Nymbra running.
+- A shell exiting in a pane you are not typing into, or in a background tab, no
+  longer moves the keyboard.
+- Cancel on "Close this pane?" no longer goes on to ask about closing the window.
+
 ## [0.2.1] — 2026-12-02
 
 ### Added

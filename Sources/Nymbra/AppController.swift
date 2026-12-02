@@ -190,6 +190,22 @@ final class AppController: NSObject {
         }
     }
 
+    /// One question for every window, because quitting is one act. `false` keeps
+    /// the application running.
+    func confirmQuit() -> Bool {
+        discardClosedWindows()
+        let running = windows.reduce(0) { $0 + $1.runningCommandCount }
+        guard configuration.behaviour.confirmBeforeClosingRunningSession,
+              running > 0 else { return true }
+        // Quit can come from the Dock while another application is in front.
+        NSApp.activate(ignoringOtherApps: true)
+        return confirm(what: "Quit Nymbra?",
+                       detail: running == 1
+                           ? "A command is still running. Quitting ends it."
+                           : "\(running) commands are still running. Quitting ends them.",
+                       action: "Quit")
+    }
+
     @objc func focusNextPane(_ sender: Any?) {
         activeWindow?.focusNextPane()
     }

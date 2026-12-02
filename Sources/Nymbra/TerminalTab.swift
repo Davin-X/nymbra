@@ -152,8 +152,11 @@ final class TerminalTab {
             candidate.view.isFocused = (id == pane)
         }
         container.needsDisplay = true
-        host?.window.makeFirstResponder(target.view)
-        host?.focusedPaneDidChange()
+        // A tab in the back must not take the keyboard from the one in front.
+        if let host, host.container === container {
+            host.window.makeFirstResponder(target.view)
+            host.focusedPaneDidChange()
+        }
         updateTitle()
     }
 
@@ -202,7 +205,8 @@ final class TerminalTab {
         guard layout.close(pane) else { return }
         panes.removeValue(forKey: pane)
         applyLayout()
-        if let next, panes[next] != nil { focus(next) }
+        if pane == focusedPane, let next, panes[next] != nil { focus(next) }
+        updateTitle()
     }
 
     func moveDivider(_ divider: PaneLayout.Divider, to position: Double) {

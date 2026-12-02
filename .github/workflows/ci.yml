@@ -122,8 +122,8 @@ jobs:
           wait "$pid" 2>/dev/null || true
           cat window.err >&2 || true
           cat window.out
-          grep -q "closed=true reopened=true shellAlive=true ranCommand=true minSize=1 cancelKept=1" window.out \
-            || { echo "::error::a closed window did not come back with a working shell, has no floor, or a cancelled pane close did not stop there"; exit 1; }
+          grep -q "closed=true reopened=true shellAlive=true ranCommand=true minSize=1 cancelKept=1 quitAsks=1 exitFocus=1" window.out \
+            || { echo "::error::a closed window did not come back with a working shell, has no floor, a cancelled pane close did not stop there, quitting did not ask, or an exiting pane moved the focus"; exit 1; }
           echo "Reopen after close passed"
 
       # Tabs: a strip you can see, and a shell in each that no other tab can
