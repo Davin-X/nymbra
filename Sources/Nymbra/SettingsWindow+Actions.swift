@@ -456,11 +456,17 @@ extension SettingsWindowController {
     }
 
     @objc func revealSettingsFile(_ sender: Any?) {
-        do {
-            try configuration.save()
-        } catch {
-            showSettingsError("Could not save settings", error: error)
-            return
+        // A change still waiting out its debounce belongs in the file shown.
+        (NSApp.delegate as? AppDelegate)?.controller.flushPendingSave()
+        // Only to have something to show: an existing file, typo and all, is
+        // what the person came to look at.
+        if !FileManager.default.fileExists(atPath: Configuration.defaultURL.path) {
+            do {
+                try configuration.save()
+            } catch {
+                showSettingsError("Could not save settings", error: error)
+                return
+            }
         }
         NSWorkspace.shared.activateFileViewerSelecting([Configuration.defaultURL])
     }

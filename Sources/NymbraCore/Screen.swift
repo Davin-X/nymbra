@@ -753,6 +753,12 @@ public final class Screen {
         cursorStyleChosen = true
     }
 
+    /// DECSCUSR 0: the program gives the shape back to the user's preference.
+    public func resetCursorStyle() {
+        cursor.style = .blockBlink
+        cursorStyleChosen = false
+    }
+
     /// True once the running program has chosen a cursor shape. Until it has,
     /// the user's preference applies; after that the program's request wins,
     /// which is what `vim` and `fish` expect.
@@ -902,12 +908,34 @@ public final class Screen {
         charsetG1 = .ascii
         shiftedOut = false
         tabStops = Screen.defaultTabStops(cols: cols)
+        cursorStyleChosen = false
         altScreenActive = false
         savedPrimaryGrid = []
         savedState = nil
         scrollback.removeAll()
         grid = Array(repeating: Cell(), count: rows * cols)
         softWrapped = Array(repeating: false, count: rows)
+    }
+
+    /// DECSTR (`CSI ! p`): modes back to their defaults. The text, the history
+    /// and the cursor's place stay; `tput init` sends this.
+    public func softReset() {
+        pen = Attributes()
+        cursor.visible = true
+        cursor.pendingWrap = false
+        resetCursorStyle()
+        scrollTop = 0
+        scrollBottom = rows - 1
+        autoWrap = true
+        originMode = false
+        insertMode = false
+        applicationCursorKeys = false
+        applicationKeypad = false
+        charsetG0 = .ascii
+        charsetG1 = .ascii
+        shiftedOut = false
+        // On the alternate screen the saved slot is the way back to the primary.
+        if !altScreenActive { savedState = nil }
     }
 
     /// DECALN (`ESC # 8`): the alignment test pattern.
@@ -954,9 +982,7 @@ public final class Screen {
         rows = r
         cols = c
 
-        var stops = Array(tabStops.prefix(c))
-        if stops.count < c { stops.append(contentsOf: Array(repeating: false, count: c - stops.count)) }
-        tabStops = stops
+        resizeTabStops(to: c)
 
         // A resize resets the scroll region to the whole screen, as xterm does.
         // Keeping the old bottom margin when the screen grows leaves the rows
@@ -1043,6 +1069,11 @@ public final class Screen {
 
     /// The old resize: preserve what fits, trim the rest. Used for the alt screen,
     /// where the application reacts to SIGWINCH itself.
+    /// Stops already set or cleared stay; new columns get the usual ones.
+    private func resizeTabStops(to c: Int) {
+        tabStops = Array(tabStops.prefix(c)) + Screen.defaultTabStops(cols: c).dropFirst(tabStops.count)
+    }
+
     private func resizeSimple(rows r: Int, cols c: Int) {
         guard r != rows || c != cols else { return }
         var next = [Cell](repeating: Cell(), count: r * c)
@@ -1066,9 +1097,7 @@ public final class Screen {
         softWrapped = Array(repeating: false, count: r)
         rows = r
         cols = c
-        var stops = Array(tabStops.prefix(c))
-        if stops.count < c { stops.append(contentsOf: Array(repeating: false, count: c - stops.count)) }
-        tabStops = stops
+        resizeTabStops(to: c)
         // A resize resets the scroll region to the whole screen, as xterm does.
         // Keeping the old bottom margin when the screen grows leaves the rows
         // below it outside the region: line feeds then scroll a strip that is
@@ -1170,12 +1199,14 @@ public final class Screen {
     /// ten-thousand-line history, this is `rows` lines of work, not ten thousand.
     public func displayRows(scrollOffset: Int) -> [[Cell]] {
         let first = viewportFirstRow(scrollOffset: scrollOffset)
-        let history = scrollback.count
-        return (first..<(first + rows)).map { absolute in
-            if absolute < history { return scrollback[absolute] }
-            let row = absolute - history
-            return Array(grid[(row * cols)..<((row + 1) * cols)])
-        }
+        return (first..<(first + rows)).map(line)
+    }
+
+    /// One line of the scrollback-plus-live screen, counted from the oldest.
+    public func line(_ absolute: Int) -> [Cell] {
+        if absolute < scrollback.count { return scrollback[absolute] }
+        let row = absolute - scrollback.count
+        return Array(grid[(row * cols)..<((row + 1) * cols)])
     }
 
     /// Where a viewport that was `scrollOffset` lines up into history should be

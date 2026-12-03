@@ -278,6 +278,39 @@ func ptySuite(_ h: Harness) {
         h.expect(false, "a shell can be given a working directory (\(error))")
     }
 
+    // MARK: Started from a Nymbra shell
+    //
+    // The generated ZDOTDIR this process inherited must not reach a child, or a
+    // shell with integration off would still load the generated files.
+    do {
+        let generated = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nymbra-\(UUID().uuidString)")
+        let inherited = ["ZDOTDIR", "NYMBRA_USER_ZDOTDIR"].map {
+            ($0, ProcessInfo.processInfo.environment[$0])
+        }
+        defer {
+            for (name, value) in inherited {
+                if let value { setenv(name, value, 1) } else { unsetenv(name) }
+            }
+            try? FileManager.default.removeItem(at: generated)
+        }
+        try FileManager.default.createDirectory(at: generated, withIntermediateDirectories: true)
+        try "".write(to: generated.appendingPathComponent("nymbra.zsh"),
+                     atomically: true, encoding: .utf8)
+        for (user, expected) in [("/tmp/user", ["ZDOTDIR=/tmp/user"]), (NSHomeDirectory(), [])] {
+            setenv("ZDOTDIR", generated.path, 1)
+            setenv("NYMBRA_USER_ZDOTDIR", user, 1)
+            let pty = try spawn(program: "/usr/bin/env", arguments: ["env"], rows: 24, cols: 80)
+            defer { close(pty.master) }
+            let seen = drain(pty.master).split(whereSeparator: \.isNewline).map(String.init)
+                .filter { $0.hasPrefix("ZDOTDIR=") || $0.hasPrefix("NYMBRA_USER_ZDOTDIR=") }
+            reap(pty.pid)
+            h.equal(seen, expected, "a child gets the user's ZDOTDIR, not an inherited generated one")
+        }
+    } catch {
+        h.expect(false, "a child can be spawned from a nested environment (\(error))")
+    }
+
     // MARK: Starting a shell while the process is busy
     //
     // This is why the spawn path is `posix_spawn` and not `forkpty` (ADR-0007):

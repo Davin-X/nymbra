@@ -83,13 +83,170 @@ func runWindowTest(configuration: Configuration) -> Bool { // swiftlint:disable:
     let hasFloor = declared.width > 0 && declared.height > 0
         && floorGrid.rows >= 10 && floorGrid.cols >= 30
 
+    let cancelKept = cancellingPaneCloseDoesNothing(configuration: configuration)
+    let quitAsks = quittingAsksOnce(configuration: configuration)
+    let exitFocus = exitingPaneLeavesFocusAlone(configuration: quiet)
+
+    let quitSaves = quittingSavesTheLastChange(configuration: quiet)
+
     print("window-test\tclosed=\(first.isClosed) reopened=\(second !== first) "
-          + "shellAlive=\(alive) ranCommand=\(ran) minSize=\(flag(hasFloor)) "
+          + "shellAlive=\(alive) ranCommand=\(ran) minSize=\(flag(hasFloor)) cancelKept=\(flag(cancelKept)) "
+          + "quitAsks=\(flag(quitAsks)) exitFocus=\(flag(exitFocus)) quitSaves=\(flag(quitSaves)) "
           + "floor=\(Int(declared.width))x\(Int(declared.height)) grid=\(floorGrid.cols)x\(floorGrid.rows)")
 
     for pane in first.panes.values { pane.terminal.terminate() }
     for pane in second.panes.values { pane.terminal.terminate() }
-    return ran && alive && hasFloor
+    return ran && alive && hasFloor && cancelKept && quitAsks && exitFocus && quitSaves
+}
+
+/// A setting changed just before quitting is still waiting out its debounce.
+private func quittingSavesTheLastChange(configuration: Configuration) -> Bool {
+    let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("nymbra-quit-\(UUID().uuidString)/config.json")
+    let previous = ProcessInfo.processInfo.environment["NYMBRA_CONFIG"]
+    setenv("NYMBRA_CONFIG", url.path, 1)
+    defer {
+        if let previous { setenv("NYMBRA_CONFIG", previous, 1) } else { unsetenv("NYMBRA_CONFIG") }
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    }
+    var changed = configuration
+    changed.appearance.fontSize = 21
+    let controller = AppController(configuration: configuration)
+    controller.apply(changed)
+    let delegate: NSApplicationDelegate = AppDelegate(controller: controller)
+    delegate.applicationWillTerminate?(Notification(name: NSApplication.willTerminateNotification))
+    return Configuration.load(from: url).configuration.appearance.fontSize == 21
+}
+
+/// ⌘W in a split with a command running, answered Cancel: one question about the
+/// pane, and nothing after it. With one idle pane left it closes the tab while
+/// there are others, and the window when it is the last.
+private func cancellingPaneCloseDoesNothing(configuration: Configuration) -> Bool {
+    var asking = configuration
+    asking.behaviour.confirmBeforeClosingRunningSession = true
+
+    var questions: [String] = []
+    confirmAnswer = { questions.append($0); return false }
+    defer { confirmAnswer = nil }
+
+    let controller = AppController(configuration: asking)
+    guard let window = controller.makeWindow(), window.split(.sideBySide) else { return false }
+    defer { for pane in window.panes.values { pane.terminal.terminate() } }
+
+    guard startSleep(window.panes[window.focusedPane]!.terminal) else { return false }
+
+    controller.closePane(nil)
+    let kept = questions == ["Close this pane?"] && window.layout.count == 2 && !window.isClosed
+
+    // Accept this one, leaving a single idle pane.
+    confirmAnswer = { _ in true }
+    controller.closePane(nil)
+    guard window.layout.count == 1, !window.isClosed else { return false }
+    // The remaining shells may still be starting; nothing is in front, so no question.
+    guard window.newTab() else { return false }
+    controller.closePane(nil)
+    guard window.tabCount == 1, !window.isClosed else { return false }
+    controller.closePane(nil)
+    return kept && window.isClosed
+}
+
+private func pump(until condition: () -> Bool) -> Bool {
+    let deadline = Date().addingTimeInterval(10)
+    while !condition() && Date() < deadline {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    }
+    return condition()
+}
+
+private func startSleep(_ terminal: Terminal) -> Bool {
+    terminal.send("sleep 30\n")
+    return pump { terminal.hasForegroundJob }
+}
+
+/// ⌘Q with a command running only in a background tab of the older of two windows:
+/// it is still found, asked about once, and Cancel keeps the application. Nothing
+/// running, or the setting off, asks nothing.
+private func quittingAsksOnce(configuration: Configuration) -> Bool {
+    var asking = configuration
+    asking.behaviour.confirmBeforeClosingRunningSession = true
+    var quiet = configuration
+    quiet.behaviour.confirmBeforeClosingRunningSession = false
+
+    var questions: [String] = []
+    var answer = false
+    confirmAnswer = { questions.append($0); return answer }
+    defer { confirmAnswer = nil }
+
+    var shells: [Terminal] = []
+    defer { for shell in shells { shell.terminate() } }
+
+    // Asked through the protocol, which is how AppKit asks.
+    func quit(_ controller: AppController) -> NSApplication.TerminateReply? {
+        let delegate: NSApplicationDelegate = AppDelegate(controller: controller)
+        return delegate.applicationShouldTerminate?(NSApp)
+    }
+
+    let controller = AppController(configuration: asking)
+    guard let first = controller.makeWindow(), let second = controller.makeWindow() else { return false }
+    shells = [first, second].map { $0.panes[$0.focusedPane]!.terminal }
+    let idle = quit(controller) == .terminateNow && questions.isEmpty
+
+    guard startSleep(shells[0]), first.newTab() else { return false }
+    shells.append(first.panes[first.focusedPane]!.terminal)
+    let cancelled = quit(controller) == .terminateCancel && questions == ["Quit Nymbra?"]
+        && !first.isClosed && !second.isClosed
+    answer = true
+    questions = []
+    let accepted = quit(controller) == .terminateNow && questions == ["Quit Nymbra?"]
+
+    let silent = AppController(configuration: quiet)
+    guard let third = silent.makeWindow() else { return false }
+    shells.append(third.panes[third.focusedPane]!.terminal)
+    guard startSleep(shells[3]) else { return false }
+    questions = []
+    let off = quit(silent) == .terminateNow && questions.isEmpty
+
+    return idle && cancelled && accepted && off
+}
+
+/// A shell that exits in a pane nobody is typing into must not move the keyboard,
+/// in the front tab or from a tab in the back.
+private func exitingPaneLeavesFocusAlone(configuration: Configuration) -> Bool {
+    let controller = AppController(configuration: configuration)
+    guard let window = controller.makeWindow(),
+          window.split(.sideBySide), window.split(.stacked) else { return false }
+    let tab = window.focusedTab
+    var shells = window.panes.values.map(\.terminal)
+    defer { for shell in shells { shell.terminate() } }
+
+    func typingInto(_ pane: PaneID) -> Bool {
+        window.focusedPane == pane && window.window.firstResponder === window.panes[pane]?.view
+    }
+
+    // Three panes, so the exited one's neighbour is not the focused one.
+    let ids = window.layout.panes
+    window.focus(ids[0])
+    window.panes[ids[1]]!.terminal.send("exit\n")
+    guard pump(until: { window.layout.count == 2 }) else { return false }
+    let front = typingInto(ids[0])
+
+    // The focused pane of a tab in the back exits.
+    window.focus(ids[2])
+    let leaving = window.panes[ids[2]]!.terminal
+    guard window.newTab() else { return false }
+    shells.append(window.panes[window.focusedPane]!.terminal)
+    let typing = window.focusedPane
+    let view = window.focusedView
+    leaving.send("exit\n")
+    guard pump(until: { window.panes(in: tab).count == 1 }) else { return false }
+    let back = window.focusedPane == typing && window.window.firstResponder === view
+    window.selectTab(tab)
+    let returned = typingInto(ids[0])
+
+    if !(front && back && returned) {
+        print("window-test\texit focus: front=\(front) back=\(back) returned=\(returned)")
+    }
+    return front && back && returned
 }
 
 /// Four panes, four shells, and nothing shared between them.
@@ -176,7 +333,10 @@ func runSplitTest(configuration: Configuration) -> Bool { // swiftlint:disable:t
     func ownMarkerOnly() -> Bool {
         ids.enumerated().allSatisfy { index, id in
             let dump = window.panes[id]!.terminal.screen.dump()
-            guard dump.contains("NYMBRA_PANE_\(index)_OK") else { return false }
+            // A line of its own: the typed command holds the marker before it has run.
+            guard dump.split(separator: "\n").contains(where: {
+                $0.trimmingCharacters(in: .whitespaces) == "NYMBRA_PANE_\(index)_OK"
+            }) else { return false }
             return !ids.enumerated().contains { other, _ in
                 other != index && dump.contains("NYMBRA_PANE_\(other)_OK")
             }

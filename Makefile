@@ -3,7 +3,7 @@
 # asking *inside* a recipe can race the build that just finished.
 bin = $(shell swift build -c release --show-bin-path 2>/dev/null)
 
-.PHONY: help build test run app launch install dist dmg pty-test screen-test resize-test window-test tabs-test location-test input-test mouse-test shell-integration-test notify-test lint architecture check clean
+.PHONY: help build test run app launch install dist dmg pty-test screen-test resize-test window-test split-test tabs-test location-test input-test mouse-test shell-integration-test notify-test lint architecture check clean
 
 help:
 	@echo "make build       - release build"
@@ -19,6 +19,7 @@ help:
 	@echo "make screen-test - assertions against real shell output, fed through the parser"
 	@echo "make resize-test - proof that the view and the shell agree on the grid"
 	@echo "make window-test - close a window, get a working one back"
+	@echo "make split-test  - split, resize and close panes without a window"
 	@echo "make tabs-test   - make, switch and close tabs without a window"
 	@echo "make mouse-test  - mouse reporting bytes, asserted headlessly"
 	@echo "make shell-integration-test - a real zsh, reporting what it is doing"
@@ -101,6 +102,9 @@ resize-test: build
 window-test: build
 	"$(bin)/Nymbra" --window-test
 
+split-test: build
+	"$(bin)/Nymbra" --split-test
+
 tabs-test: build
 	"$(bin)/Nymbra" --tabs-test
 
@@ -151,7 +155,7 @@ notify-test: build
 timeline-test: build
 	"$(bin)/Nymbra" --timeline-test
 
-check: architecture test pty-test screen-test resize-test window-test tabs-test location-test input-test palette-test find-test settings-test mouse-test shell-integration-test notify-test timeline-test
+check: architecture test pty-test screen-test resize-test window-test split-test tabs-test location-test input-test palette-test find-test settings-test mouse-test shell-integration-test notify-test timeline-test
 
 clean:
 	swift package clean

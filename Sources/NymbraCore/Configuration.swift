@@ -382,6 +382,11 @@ public struct Configuration: Codable, Equatable, Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         var data = try encoder.encode(self)
         data.append(0x0A)  // a trailing newline, because it is a text file
+        // A file that does not parse is still the person's own text: keep it.
+        if let old = try? Data(contentsOf: url),
+           !((try? JSONSerialization.jsonObject(with: old)) is [String: Any]) {
+            try old.write(to: url.appendingPathExtension("bak"), options: .atomic)
+        }
         try data.write(to: url, options: .atomic)
     }
 

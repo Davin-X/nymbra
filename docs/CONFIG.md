@@ -12,6 +12,8 @@ without touching a real user's settings.
 Loading is deliberately **total**: a missing file means defaults, a malformed
 file means defaults plus a warning, and an unknown key from a newer version is
 ignored. A terminal must never refuse to start because of its own settings file.
+Before Nymbra saves over a file it could not parse, it copies it to
+`config.json.bak`.
 
 ## Top-level sections
 

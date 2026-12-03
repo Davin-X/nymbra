@@ -143,6 +143,22 @@ public struct ShellIntegration: Sendable {
         ])
     }
 
+    /// Where the user's own startup files are, going by the environment Nymbra
+    /// was started with. Started from a Nymbra shell, its `ZDOTDIR` is a
+    /// generated directory (perhaps another install's); using that as the
+    /// user's would make the generated `.zshenv` source itself without end.
+    public static func userZDOTDIR(inheritedFrom environment: [String: String]) -> String {
+        // shortcut: any folder holding `nymbra.zsh` counts, a user's own too; mark
+        // generated folders explicitly if that ever skips someone's files.
+        func isGenerated(_ path: String) -> Bool {
+            FileManager.default.fileExists(atPath: path + "/nymbra.zsh")
+        }
+        guard let inherited = environment["ZDOTDIR"] else { return NSHomeDirectory() }
+        guard isGenerated(inherited) else { return inherited }
+        if let user = environment["NYMBRA_USER_ZDOTDIR"], !isGenerated(user) { return user }
+        return NSHomeDirectory()
+    }
+
     /// The file every running shell reads before it draws a prompt, so a new
     /// style reaches open tabs without anything being typed into them. `nil`
     /// tells them to take their own prompt back.
@@ -164,16 +180,11 @@ public struct ShellIntegration: Sendable {
     /// One generated startup file: the user's own, then — for the interactive
     /// one — the snippet.
     ///
-    /// `NYMBRA_USER_ZDOTDIR` is the user's ZDOTDIR at Nymbra launch time (or $HOME
-    /// if unset). The generated startup files use this to find the user's actual
-    /// startup files, because by the time they run, $ZDOTDIR has been changed to
-    /// Nymbra's generated directory. This way a user who sets ZDOTDIR in their
-    /// environment gets their startup files loaded from the right place.
+    /// zsh looks `$ZDOTDIR` up again for every file, so the user's file runs with
+    /// their own value (unset when they had none) and Nymbra's is put back after
+    /// it. A file of theirs that moves `ZDOTDIR` is followed: the new place goes
+    /// into `NYMBRA_USER_ZDOTDIR`, which is where the next file is read from.
     private static func startup(named name: String) -> String {
-        // Use NYMBRA_USER_ZDOTDIR (the user's ZDOTDIR at Nymbra launch time) to
-        // find their actual startup files. Fall back to the shell's $ZDOTDIR (which
-        // at this point is Nymbra's generated directory) and then $HOME.
-        let original = "${NYMBRA_USER_ZDOTDIR:-${ZDOTDIR:-$HOME}}/\(name)"
         // macOS's /etc/zshrc has already put the history under $ZDOTDIR, which is
         // Nymbra's. Put it back before the user's file, which may set its own.
         let historyLine = name == ".zshrc"
@@ -190,7 +201,11 @@ public struct ShellIntegration: Sendable {
         # status, and that is fine: zsh does not look at the status of a startup
         # file. Measured, under `err_return` and under `set -e`, rather than
         # assumed — see the changelog.
-        \(historyLine)[[ -r "\(original)" ]] && source "\(original)"
+        \(historyLine)typeset -g __nymbra_zdotdir=$ZDOTDIR
+        if [[ ${NYMBRA_USER_ZDOTDIR:-$HOME} == $HOME ]]; then unset ZDOTDIR; else ZDOTDIR=$NYMBRA_USER_ZDOTDIR; fi
+        [[ -r "${ZDOTDIR:-$HOME}/\(name)" ]] && source "${ZDOTDIR:-$HOME}/\(name)"
+        export NYMBRA_USER_ZDOTDIR=${ZDOTDIR:-$HOME} ZDOTDIR=$__nymbra_zdotdir
+        unset __nymbra_zdotdir
         \(snippetLine)
         """
     }
@@ -290,8 +305,8 @@ public struct ShellIntegration: Sendable {
     # Prepended rather than appended: the status being reported is the command's,
     # and a prompt framework's own precmd has run commands of its own by the time
     # an appended hook would get to look at $?.
-    precmd_functions=(__nymbra_precmd $precmd_functions)
-    preexec_functions=(__nymbra_preexec $preexec_functions)
+    precmd_functions=(__nymbra_precmd ${precmd_functions-})
+    preexec_functions=(__nymbra_preexec ${preexec_functions-})
     """#
 
     /// The part that gives zsh the prompt the person picked.
@@ -327,8 +342,8 @@ public struct ShellIntegration: Sendable {
         fi
       fi
       (( __nymbra_style_on && __nymbra_style_branch )) || return 0
-      # `--abbrev-ref HEAD` answers with the branch name even in a worktree, and
-      # prints nothing outside a repository. Stderr is dropped: "not a git
+      # `symbolic-ref` names the branch, even before its first commit; a detached
+      # HEAD has none, so its short commit is shown. Stderr is dropped: "not a git
       # repository" is not a problem to report on every prompt.
       #
       # Git is deliberately not run inside the folders macOS protects
@@ -340,12 +355,12 @@ public struct ShellIntegration: Sendable {
           psvar[1]=''
           ;;
         *)
-          # A repository with no commit yet fails but still prints "HEAD".
-          psvar[1]=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || psvar[1]=''
+          psvar[1]=$(git symbolic-ref --short -q HEAD 2>/dev/null ||
+                     git rev-parse --short HEAD 2>/dev/null) || psvar[1]=''
           ;;
       esac
     }
-    precmd_functions=(__nymbra_prompt_precmd $precmd_functions)
+    precmd_functions=(__nymbra_prompt_precmd ${precmd_functions-})
 
     # Nymbra sends SIGWINCH after a style change, so a waiting prompt redraws at
     # once; what is half typed stays. Someone's own handler is left alone, and
@@ -389,8 +404,8 @@ extension Configuration {
     /// same as both settings being off.
     public func shellIntegration(
         in supportDirectory: URL = Configuration.supportDirectory,
-        userZDOTDIR: String = ProcessInfo.processInfo.environment["ZDOTDIR"]
-            ?? NSHomeDirectory()
+        userZDOTDIR: String = ShellIntegration.userZDOTDIR(
+            inheritedFrom: ProcessInfo.processInfo.environment)
     ) -> ShellIntegration? {
         let prompt = wantedPrompt
         guard behaviour.shellIntegration || prompt != nil else { return nil }

@@ -193,6 +193,13 @@ private func childEnvironment(directory: String, extra: [String: String]) -> [St
     // `cd -` and for their prompt, and an inherited value naming a different
     // directory is a lie the child cannot detect.
     environment["PWD"] = directory
+    // Started from a Nymbra shell, the inherited `ZDOTDIR` is a generated one,
+    // which would give the child integration whatever the settings say.
+    let userZDOTDIR = ShellIntegration.userZDOTDIR(inheritedFrom: environment)
+    if let inherited = environment["ZDOTDIR"], inherited != userZDOTDIR {
+        environment["ZDOTDIR"] = userZDOTDIR == NSHomeDirectory() ? nil : userZDOTDIR
+        environment["NYMBRA_USER_ZDOTDIR"] = nil
+    }
     // Last, so that the terminal's own decision about this child wins over
     // whatever the parent happened to be carrying.
     for (key, value) in extra { environment[key] = value }

@@ -113,6 +113,11 @@ final class TermView: NSView {
     /// Where a drag started. Kept apart from the selection so that the highlight
     /// only appears once the pointer has actually moved.
     private var dragAnchor: Selection.Position?
+    /// Whether the left button's press went to the program, so its drag and
+    /// release go there too, whatever Shift or the mouse mode do meanwhile.
+    private var pressWasReported = false
+    /// The last cell a bare move was reported for: xterm reports cells, not pixels.
+    private var lastMotionCell: Selection.Position?
 
     init(frame: NSRect, screen: Screen, configuration: Configuration) {
         self.screen = screen
@@ -647,7 +652,9 @@ final class TermView: NSView {
         // Mouse reporting takes precedence over scrollback scrolling: a program
         // that asked for mouse events gets scroll-up/down buttons instead.
         if screen.mouseMode != .off {
-            sendMouseReport(for: event)
+            // A trackpad sends many small deltas; a program gets one report a line.
+            let reports = event.hasPreciseScrollingDeltas ? abs(wholeLines(scrolledBy: event)) : 1
+            for _ in 0..<reports { sendMouseReport(for: event) }
             return
         }
         // The alternate screen has no history of its own: a full-screen program
@@ -655,13 +662,30 @@ final class TermView: NSView {
         // mix two unrelated screens.
         guard !screen.scrollback.isEmpty, !screen.altScreenActive else { return }
         if event.hasPreciseScrollingDeltas {
-            scrollRemainder += event.scrollingDeltaY
-            let lines = (scrollRemainder / cellHeight).rounded(.towardZero)
-            scrollRemainder -= lines * cellHeight
-            scroll(by: Int(lines))
+            scroll(by: wholeLines(scrolledBy: event))
         } else {
             scroll(by: Int(event.scrollingDeltaY))
         }
+    }
+
+    /// The whole lines a precise delta completes; the rest is carried over.
+    private func wholeLines(scrolledBy event: NSEvent) -> Int {
+        scrollRemainder += event.scrollingDeltaY
+        let lines = (scrollRemainder / cellHeight).rounded(.towardZero)
+        scrollRemainder -= lines * cellHeight
+        return Int(lines)
+    }
+
+    /// Move the viewport or the history under it, keeping the selection on the
+    /// text it was made on: it is held in viewport rows.
+    private func moveViewport(_ change: () -> Void) {
+        let top = seenAppendedCount &- scrollOffset
+        change()
+        let moved = top &- (seenAppendedCount &- scrollOffset)
+        guard moved != 0 else { return }
+        selection?.anchor.row += moved
+        selection?.head.row += moved
+        dragAnchor?.row += moved
     }
 
     /// Positive moves the viewport up into history, the direction a scroll-up
@@ -670,14 +694,14 @@ final class TermView: NSView {
         guard lines != 0 else { return }
         let updated = min(max(0, scrollOffset + lines), screen.scrollback.count)
         guard updated != scrollOffset else { return }
-        scrollOffset = updated
+        moveViewport { scrollOffset = updated }
         needsDisplay = true
         flashScroller()
     }
 
     private func returnToLiveScreen() {
         guard scrollOffset != 0 else { return }
-        scrollOffset = 0
+        moveViewport { scrollOffset = 0 }
         scrollRemainder = 0
         needsDisplay = true
         updateScroller()
@@ -692,11 +716,13 @@ final class TermView: NSView {
     /// grew or, once full, dropped its oldest line to make room, the line being
     /// read moved by exactly that much.
     func screenDidUpdate() {
-        let appended = screen.scrollback.appendedCount
-        let moved = appended &- seenAppendedCount
-        seenAppendedCount = appended
-        scrollOffset = Screen.pinnedScrollOffset(scrollOffset, linesAppended: moved,
-                                                 historyCount: screen.scrollback.count)
+        moveViewport {
+            let appended = screen.scrollback.appendedCount
+            let moved = appended &- seenAppendedCount
+            seenAppendedCount = appended
+            scrollOffset = Screen.pinnedScrollOffset(scrollOffset, linesAppended: moved,
+                                                     historyCount: screen.scrollback.count)
+        }
         // Mid-frame (DEC 2026): hold the last complete picture. A program that
         // never ends its frame is not allowed to freeze the view — after a short
         // wait the screen is drawn as it stands, which is what xterm and kitty do.
@@ -835,26 +861,39 @@ final class TermView: NSView {
         onInput?(bytes)
     }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero,
+                                       options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self))
+    }
+
     override func mouseMoved(with event: NSEvent) {
         // Mode 1003 (any-event tracking) reports motion without a button. The
-        // other modes ignore a bare move, and mouseReportBytes says so.
-        guard screen.mouseMode == .motion else { return }
+        // other modes ignore a bare move.
+        guard screen.mouseMode == .motion,
+              let cell = cellPosition(at: convert(event.locationInWindow, from: nil)),
+              cell != lastMotionCell else { return }
+        lastMotionCell = cell
         sendMouseReport(for: event)
     }
 
     // MARK: - Selection
 
     override func mouseDown(with event: NSEvent) {
-        // Mouse reporting takes precedence over selection: when a program has
-        // asked for mouse events, they go to the PTY, not to the highlight.
-        if screen.mouseMode != .off {
-            sendMouseReport(for: event)
-            return
-        }
         window?.makeFirstResponder(self)
         // Told, not asked: the window decides which pane has the keyboard, and it
         // is the one that has to draw the change.
         onFocus?()
+        // Mouse reporting takes precedence over selection: when a program has
+        // asked for mouse events, they go to the PTY, not to the highlight.
+        // Shift is the person's way past it.
+        pressWasReported = screen.mouseMode != .off && !event.modifierFlags.contains(.shift)
+        if pressWasReported {
+            sendMouseReport(for: event)
+            return
+        }
         let point = convert(event.locationInWindow, from: nil)
         guard let position = cellPosition(at: point) else { return }
 
@@ -880,7 +919,7 @@ final class TermView: NSView {
     override func mouseDragged(with event: NSEvent) {
         // A drag after a double-click keeps the word selected; only a plain drag
         // starts a new selection. Mouse reporting takes precedence.
-        if screen.mouseMode != .off {
+        if pressWasReported {
             sendMouseReport(for: event)
             return
         }
@@ -893,7 +932,7 @@ final class TermView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         // Mouse reporting takes precedence over selection.
-        if screen.mouseMode != .off {
+        if pressWasReported {
             sendMouseReport(for: event)
             return
         }
@@ -960,12 +999,14 @@ final class TermView: NSView {
 
     // MARK: - Clipboard
 
+    /// The selected text, or nothing. For copying, and for the proofs.
+    var selectedText: String { selection?.text(in: screen, scrollOffset: scrollOffset) ?? "" }
+
     /// Copy the selection. Returns whether anything was copied, so the caller can
     /// tell "nothing selected" from "copied".
     @discardableResult
     func copySelectionToPasteboard() -> Bool {
-        guard let selection else { return false }
-        let text = selection.text(in: screen, scrollOffset: scrollOffset)
+        let text = selectedText
         guard !text.isEmpty else { return false }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
@@ -1116,7 +1157,7 @@ final class TermView: NSView {
         let firstRow = match.row - rows / 2
         let offset = max(0, min(history - firstRow, history))
         guard offset != scrollOffset else { return }
-        scrollOffset = offset
+        moveViewport { scrollOffset = offset }
         scrollRemainder = 0
         needsDisplay = true
         flashScroller()

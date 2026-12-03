@@ -64,6 +64,22 @@ func configurationSuite(_ h: Harness) {
         h.expect(false, "writing a configuration to a temporary file")
     }
 
+    let broken = tempURL()
+    let backup = broken.appendingPathExtension("bak")
+    do {
+        try Data(#"{"colours": {"preset": "paper"},}x"#.utf8).write(to: broken)
+        try Configuration().save(to: broken)
+        h.equal(try String(contentsOf: backup, encoding: .utf8), #"{"colours": {"preset": "paper"},}x"#,
+                "saving over a file that does not parse keeps a copy of it")
+        try Configuration().save(to: broken)
+        h.expect(try String(contentsOf: backup, encoding: .utf8).hasSuffix("x"),
+                 "a later save of a good file leaves that copy alone")
+        try FileManager.default.removeItem(at: broken)
+        try FileManager.default.removeItem(at: backup)
+    } catch {
+        h.expect(false, "saving over a broken configuration")
+    }
+
     // MARK: Reset
 
     var editedSections = Configuration()
@@ -211,6 +227,29 @@ func configurationSuite(_ h: Harness) {
     h.expect(zshrc.contains("${ZDOTDIR}/nymbra.zsh"),
              "and then the snippet, which is the only part that sends a mark")
 
+    // Nymbra started from a Nymbra shell inherits the generated directory as
+    // ZDOTDIR; taken for the user's own, the generated .zshenv sources itself.
+    let inherited = ["ZDOTDIR", "NYMBRA_USER_ZDOTDIR"].map {
+        ($0, ProcessInfo.processInfo.environment[$0])
+    }
+    setenv("ZDOTDIR", generated.path, 1)
+    for (outer, expected) in [("/tmp/user", "/tmp/user"), (generated.path, NSHomeDirectory())] {
+        setenv("NYMBRA_USER_ZDOTDIR", outer, 1)
+        h.equal(wanting.shellIntegration(in: support)?.environment["NYMBRA_USER_ZDOTDIR"] ?? "",
+                expected, "a nested launch finds the real startup files, not the generated ones")
+    }
+    unsetenv("NYMBRA_USER_ZDOTDIR")
+    h.equal(wanting.shellIntegration(in: support)?.environment["NYMBRA_USER_ZDOTDIR"] ?? "",
+            NSHomeDirectory(), "and so does one that lost NYMBRA_USER_ZDOTDIR")
+    setenv("NYMBRA_USER_ZDOTDIR", "/tmp/user", 1)
+    // A ZDOTDIR chosen by hand inside a Nymbra shell is still the user's.
+    setenv("ZDOTDIR", "/tmp/chosen", 1)
+    h.equal(wanting.shellIntegration(in: support)?.environment["NYMBRA_USER_ZDOTDIR"] ?? "",
+            "/tmp/chosen", "an inherited ZDOTDIR that is not generated is kept")
+    for (name, value) in inherited {
+        if let value { setenv(name, value, 1) } else { unsetenv(name) }
+    }
+
     // A real zsh, because it is macOS's /etc/zshrc that moves the history.
     let home = tempDirectory()
     defer { try? FileManager.default.removeItem(at: home) }
@@ -233,29 +272,57 @@ func configurationSuite(_ h: Harness) {
                 "the history stays in the user's own file")
     }
 
+    // A user whose `.zshenv` moves ZDOTDIR still gets their files, and Nymbra's.
+    let moved = home.appendingPathComponent("moved"), config = moved.appendingPathComponent("cfg")
+    try? FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+    for (name, text) in [(".zshenv", "export ZDOTDIR=$HOME/cfg"),
+                         ("cfg/.zprofile", "PROFILE=ran"),
+                         ("cfg/.zshrc", "RC=$ZDOTDIR")] {
+        try? text.write(to: moved.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+    let zsh = Process(), output = Pipe()
+    zsh.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    zsh.arguments = ["-l", "-i", "-c",
+                     "print -r -- $PROFILE $RC ${+functions[__nymbra_encode]} $ZDOTDIR $NYMBRA_USER_ZDOTDIR"]
+    zsh.environment = ["HOME": moved.path, "ZDOTDIR": generated.path,
+                       "NYMBRA_USER_ZDOTDIR": moved.path]
+    zsh.standardInput = FileHandle.nullDevice
+    zsh.standardOutput = output
+    zsh.standardError = FileHandle.nullDevice
+    try? zsh.run()
+    let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    zsh.waitUntilExit()
+    h.equal(printed.split(separator: "\n").last.map(String.init) ?? "",
+            "ran \(config.path) 1 \(generated.path) \(config.path)",
+            "a ZDOTDIR set by the user's .zshenv is followed without losing the marks")
+
     // A real zsh draws each prompt inside and outside a repository.
     let repo = home.appendingPathComponent("repo")
-    let git = Process()
-    git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-    git.arguments = ["init", "-q", "-b", "a.b|%n)", repo.path]
-    try? git.run()
-    git.waitUntilExit()
-    let commit = Process()
-    commit.executableURL = git.executableURL
-    commit.arguments = ["-C", repo.path, "-c", "user.name=t", "-c", "user.email=t@t.invalid",
-                        "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
-                        "commit", "-q", "--allow-empty", "-m", "t"]
-    try? commit.run()
-    commit.waitUntilExit()
+    @discardableResult
+    func git(_ arguments: [String]) -> String {
+        let git = Process(), output = Pipe()
+        git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        git.arguments = ["-c", "user.name=t", "-c", "user.email=t@t.invalid",
+                         "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"] + arguments
+        git.standardOutput = output
+        try? git.run()
+        let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        git.waitUntilExit()
+        return printed.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    git(["init", "-q", "-b", "a.b|%n)", repo.path])
+    git(["-C", repo.path, "commit", "-q", "--allow-empty", "-m", "t"])
     try? "".write(to: home.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
-    func drawn(_ style: PromptStyle, in folder: URL) -> String {
+    func drawn(_ style: PromptStyle, in folder: URL, marks: Bool = false,
+               before: String = "") -> String {
         var configuration = Configuration()
+        configuration.behaviour.shellIntegration = marks
         configuration.appearance.promptStyle = style.rawValue
         configuration.appearance.promptStyleApplied = true
         let integration = configuration.shellIntegration(in: support, userZDOTDIR: home.path)
         let zsh = Process(), output = Pipe()
         zsh.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        zsh.arguments = ["-i", "-c", "for f in $precmd_functions; do $f; done; "
+        zsh.arguments = ["-i", "-c", before + "for f in $precmd_functions; do $f; done; "
             + "print -r -- \"${(%%)PROMPT}\""]
         var environment = integration?.environment ?? [:]
         environment["HOME"] = home.path
@@ -264,7 +331,7 @@ func configurationSuite(_ h: Harness) {
         zsh.currentDirectoryURL = folder
         zsh.standardInput = FileHandle.nullDevice
         zsh.standardOutput = output
-        zsh.standardError = FileHandle.nullDevice
+        zsh.standardError = output
         try? zsh.run()
         let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         zsh.waitUntilExit()
@@ -280,6 +347,21 @@ func configurationSuite(_ h: Harness) {
             h.expect(inside.contains("a.b|%n)"), "\(style.rawValue) prints the branch as it is")
         }
     }
+
+    let unborn = home.appendingPathComponent("unborn")
+    git(["init", "-q", "-b", "fresh", unborn.path])
+    h.expect(drawn(.git, in: unborn).contains("git:(fresh)"), "a repository with no commit names its branch")
+    git(["-C", repo.path, "checkout", "-q", "--detach"])
+    let head = git(["-C", repo.path, "rev-parse", "--short", "HEAD"])
+    h.expect(drawn(.git, in: repo).contains("git:(\(head))"), "a detached HEAD shows its commit")
+    git(["-C", repo.path, "checkout", "-q", "a.b|%n)"])
+
+    try? "setopt nounset".write(to: home.appendingPathComponent(".zshrc"),
+                                atomically: true, encoding: .utf8)
+    let strict = drawn(.git, in: repo, marks: true,
+                       before: "for f in $preexec_functions; do $f ls; done; ")
+    h.expect(strict.contains("git:(a.b|%n)") && strict.contains("133;C")
+             && !strict.contains("parameter not set"), "integration loads under nounset")
 
     // A shell that is already running follows the setting, and gets its own
     // prompt back when the style is turned off.

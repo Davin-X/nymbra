@@ -70,22 +70,24 @@ public struct Selection: Equatable, Sendable {
     /// an editor, and it is what every other terminal does.
     public func text(in screen: Screen, scrollOffset: Int = 0) -> String {
         let (start, end) = ordered
-        let rows = screen.displayRows(scrollOffset: scrollOffset)
+        // Rows may lie outside the viewport: output or scrolling moved them there.
+        let first = screen.viewportFirstRow(scrollOffset: scrollOffset)
+        let total = screen.scrollback.count + screen.rows
 
         var lines: [String] = []
         for row in start.row...max(start.row, end.row) {
-            guard row >= 0, row < rows.count else { continue }
-            let line = rows[row]
-            let first = row == start.row ? start.col : 0
+            guard first + row >= 0, first + row < total else { continue }
+            let line = screen.line(first + row)
+            let from = row == start.row ? start.col : 0
             let last = row == end.row ? min(end.col, line.count - 1) : line.count - 1
 
-            guard first <= last, first >= 0, first < line.count else {
+            guard from <= last, from >= 0, from < line.count else {
                 lines.append("")
                 continue
             }
 
             var text = ""
-            for col in first...last where col < line.count {
+            for col in from...last where col < line.count {
                 // The second half of a wide character is a placeholder, not a
                 // cell of its own: copying it would duplicate the character.
                 if !line[col].isWideContinuation { text += line[col].text }

@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Quitting (⌘Q, the Dock, logging out) asks once before ending running commands,
+  when confirm-before-closing is on; Cancel keeps Nymbra running.
+- A shell exiting in a pane you are not typing into, or in a background tab, no
+  longer moves the keyboard.
+- Cancel on "Close this pane?" no longer goes on to ask about closing the window.
+- ⌘W on a tab's only pane closes that tab, not the whole window.
+- A settings file that cannot be read is copied to `config.json.bak` before it is
+  replaced, and opening or revealing it no longer rewrites it.
+- A setting changed just before quitting is saved.
+- Shell integration works when your zsh files move `ZDOTDIR`, and they run with
+  your own `ZDOTDIR`.
+- Nymbra started from inside a Nymbra shell loads your own zsh files, instead of
+  the generated ones loading themselves until zsh gives up. With shell
+  integration off, its shells no longer load the generated files at all.
+- The prompt names the branch of a repository with no commit yet, and shows the
+  short commit instead of `HEAD` when the head is detached.
+- Shell integration and the chosen prompt load when your zsh files use
+  `setopt nounset`.
+- The terminal draws theme colours as defined (sRGB), so they match the rest of
+  the window and text keeps its intended contrast.
+- Clicking a pane focuses it while a program is reading the mouse, and
+  Shift-drag selects there.
+- A selection stays on its text while the screen scrolls, and copies lines that
+  have moved out of view.
+- Programs that track the pointer get hover movement, and a trackpad no longer
+  floods them with scroll events.
+- Tab stops reach into the new columns after a window is widened.
+- Soft reset (`CSI ! p`) works, and resetting the cursor style returns to your
+  configured cursor.
+
 ## [0.2.1] — 2026-12-02
 
 ### Added
