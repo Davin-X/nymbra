@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Nymbra: a free native terminal for macOS</title>
+<meta name="description" content="A free, open-source terminal for macOS that can tell you when a long command finishes. Tabs, splits, search and eight readable palettes. 1 MB download.">
+<link rel="canonical" href="https://davin-x.github.io/nymbra/">
+<link rel="icon" href="media/icon.png">
+<meta property="og:title" content="Nymbra: a free native terminal for macOS">
+<meta property="og:description" content="Start the build, look away, get told when it's done. Native, open source, 1 MB download.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://davin-x.github.io/nymbra/">
+<meta property="og:image" content="https://davin-x.github.io/nymbra/screenshots/terminal-dark.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  /* Colours follow the app's own Dark and Light palettes. */
+  :root {
+    --bg: #f6f7fb; --panel: #ffffff; --ink: #141827; --muted: #4d5470;
+    --line: #dce0ec; --accent: #3144bd; --on-accent: #ffffff;
+    --glow: rgba(49, 68, 189, 0.16);
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0a0d17; --panel: #121726; --ink: #e8ebf7; --muted: #a6adc6;
+      --line: #252c44; --accent: #9db0ff; --on-accent: #0a0d17;
+      --glow: rgba(110, 135, 255, 0.24);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  img { display: block; max-width: 100%; height: auto; }
+  code { font-family: var(--mono); font-size: 0.88em; }
+  h1, h2, h3 { line-height: 1.12; text-wrap: balance; margin: 0; }
+  h1 { font-size: clamp(40px, 7vw, 76px); letter-spacing: -0.035em; font-weight: 750; }
+  h2 { font-size: clamp(28px, 4vw, 44px); letter-spacing: -0.025em; font-weight: 700; }
+  h3 { font-size: 18px; font-weight: 650; }
+  p { margin: 14px 0 0; }
+  .wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+  .lede, section p { color: var(--muted); }
+
+  .skip { position: absolute; left: -9999px; }
+  .skip:focus { left: 16px; top: 16px; z-index: 20; background: var(--panel); padding: 10px 14px; }
+
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--bg); border-bottom: 1px solid var(--line);
+  }
+  header .wrap { display: flex; align-items: center; gap: 26px; min-height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 700; text-decoration: none; }
+  .brand img { width: 28px; border-radius: 7px; }
+  header nav { margin-left: auto; display: flex; gap: 22px; font-size: 15px; }
+  header nav a, footer a { color: var(--muted); text-decoration: none; }
+  header nav a:hover, footer a:hover { color: var(--ink); }
+
+  .btn {
+    display: inline-block; padding: 14px 26px; border-radius: 10px;
+    font-weight: 600; text-decoration: none; white-space: nowrap; text-align: center;
+    background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent);
+  }
+  .btn:hover { filter: brightness(1.1); }
+  .btn.quiet { background: transparent; color: var(--ink); border-color: var(--line); }
+  .btn.small { padding: 7px 16px; font-size: 14px; }
+  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 30px; }
+  .under { font-size: 14px; }
+
+  .hero {
+    text-align: center; padding-top: clamp(56px, 9vw, 108px);
+    background: radial-gradient(ellipse 70% 55% at 50% 78%, var(--glow), transparent 70%);
+  }
+  .hero .lede { font-size: clamp(18px, 2vw, 21px); max-width: 40em; margin: 22px auto 0; }
+  .stage { position: relative; margin-top: clamp(40px, 6vw, 68px); }
+  .window { border-radius: 1.4% / 2.35%; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 30px 70px -25px rgba(5, 8, 25, 0.55); }
+  .window img { width: 100%; }
+
+  /* The one animation: the notice the app sends, arriving once. */
+  .notice {
+    display: flex; gap: 12px; align-items: center; text-align: left;
+    background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 14px;
+    padding: 13px 18px 13px 14px; box-shadow: 0 18px 40px -16px rgba(5, 8, 25, 0.55);
+    font-size: 14px; line-height: 1.35;
+  }
+  .notice img { width: 36px; border-radius: 8px; }
+  .notice b { display: block; }
+  .stage .notice { position: absolute; z-index: 1; right: -8px; top: -30px; min-width: 260px; animation: arrive 600ms 900ms cubic-bezier(.2, .9, .3, 1.15) both; }
+  @keyframes arrive { from { opacity: 0; transform: translateX(40px); } }
+
+  section.band { padding-top: clamp(72px, 10vw, 128px); }
+  .center { text-align: center; }
+  .center > p { max-width: 38em; margin-inline: auto; }
+
+  .row { display: grid; grid-template-columns: 5fr 7fr; gap: clamp(30px, 6vw, 72px); align-items: center; }
+  .row p { font-size: 18px; }
+  .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: clamp(24px, 5vw, 52px); border-radius: 18px; background: var(--glow); }
+  .stack .notice { justify-self: start; width: min(310px, 100%); }
+  .stack .notice:last-child { justify-self: end; }
+  .big-image { margin-top: 40px; }
+  .palettes { border-radius: 14px; overflow: hidden; }
+  .palettes img { width: 100%; }
+
+  .list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 34px 40px; margin: 52px 0 0; padding: 0; list-style: none; }
+  .list li { border-top: 2px solid var(--line); padding-top: 18px; }
+  .list p { margin-top: 6px; font-size: 15.5px; }
+
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 48px auto 0; max-width: 760px; }
+  .steps li { counter-increment: s; position: relative; padding: 0 0 34px 62px; }
+  .steps li::before {
+    content: counter(s); position: absolute; left: 0; top: -5px;
+    width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--accent); color: var(--on-accent); font-weight: 700;
+  }
+  .steps p { margin-top: 6px; }
+  .command { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 12px 12px 16px; background: #0d1120; border: 1px solid #252c44; border-radius: 10px; }
+  .command code { color: #e8ebf7; overflow-x: auto; white-space: nowrap; flex: 1; min-width: 0; padding: 4px 0; }
+  .command button { font: 600 13px -apple-system, sans-serif; color: #e8ebf7; background: #252c44; border: 0; border-radius: 7px; padding: 8px 14px; cursor: pointer; }
+  .command :focus-visible { outline-color: #9db0ff; }
+
+  .faq { max-width: 760px; margin: 40px auto 0; }
+  details { border-bottom: 1px solid var(--line); }
+  summary { cursor: pointer; padding: 18px 0; font-weight: 600; }
+  details p { margin: 0 0 20px; }
+
+  .final { margin-top: clamp(80px, 10vw, 130px); padding-block: clamp(56px, 8vw, 92px); text-align: center; background: var(--panel); border-block: 1px solid var(--line); }
+  .final img { width: 72px; margin: 0 auto 22px; border-radius: 17px; }
+
+  footer { padding: 34px 0 44px; font-size: 14.5px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+  footer span { margin-right: auto; color: var(--muted); }
+
+  @media (max-width: 880px) {
+    .row { grid-template-columns: 1fr; }
+    .list { grid-template-columns: 1fr 1fr; }
+    header nav { display: none; }
+    header .btn.small { margin-left: auto; }
+  }
+  @media (max-width: 600px) {
+    .list { grid-template-columns: 1fr; }
+    .stage .notice { position: static; width: fit-content; margin: 0 auto 16px; }
+    .actions .btn { width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .stage .notice { animation: none; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="#main"><img src="media/icon.png" width="28" height="28" alt="">Nymbra</a>
+    <nav aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#faq">Questions</a>
+      <a href="https://github.com/Davin-X/nymbra">GitHub</a>
+    </nav>
+    <a class="btn small" href="https://github.com/Davin-X/nymbra/releases/latest/download/Nymbra.dmg">Download</a>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="hero">
+    <div class="wrap">
+      <h1>Start the build.<br>Go do something else.</h1>
+      <p class="lede">Nymbra is a terminal for macOS that can tell you when a long command finishes in a tab you aren't watching. It's native, small, free and open source.</p>
+      <div class="actions">
+        <a class="btn" href="https://github.com/Davin-X/nymbra/releases/latest/download/Nymbra.dmg">Download for Mac</a>
+        <a class="btn quiet" href="https://github.com/Davin-X/nymbra">View the source</a>
+      </div>
+      <p class="under">Free under the MIT license. About 1 MB, for Apple Silicon with macOS 11 or later.<br>Not notarized yet, so the first launch takes <a href="#install">one extra step</a>.</p>
+
+      <div class="stage">
+        <div class="notice" role="img" aria-label="Example notification: build, finished in 2 minutes 14 seconds">
+          <img src="media/icon.png" width="36" height="36" alt="">
+          <span><b>build</b>Finished in 2m 14s.</span>
+        </div>
+        <div class="window">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="screenshots/terminal-dark.jpg">
+            <img src="screenshots/terminal-light.jpg" width="1600" height="950" fetchpriority="high"
+                 alt="A Nymbra window with two tabs. The left pane shows git log and git status; the right pane has vim open on a Rust file.">
+          </picture>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="features">
+    <div class="wrap row">
+      <div>
+        <h2>Know when it's done, and how it went</h2>
+        <p>The notice names the tab and says how long the command ran, or which exit status it failed with. Click it to jump straight back.</p>
+        <p>Works with zsh once you turn on shell integration. By default it speaks up for commands that run 10 seconds or more.</p>
+      </div>
+      <div class="stack">
+        <div class="notice"><img src="media/icon.png" width="36" height="36" alt=""><span><b>aurora</b>Finished in 1m 12s.</span></div>
+        <div class="notice"><img src="media/icon.png" width="36" height="36" alt=""><span><b>tests</b>Exited 1 after 8m 05s.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap center">
+      <h2>Find that line you scrolled past</h2>
+      <p>Press ⌘F to search the screen and up to 10,000 lines of history, with match case, whole word and regular expressions.</p>
+      <div class="window big-image">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="screenshots/find-dark.jpg">
+          <img src="screenshots/find-light.jpg" width="1600" height="950" loading="lazy"
+               alt="The find bar open over a terminal, with a match count and the current match highlighted.">
+        </picture>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap center">
+      <h2>Eight palettes you can actually read</h2>
+      <p>Every palette colour meets the WCAG AA contrast standard against its background, and hard-to-read colours chosen by programs are adjusted to meet it too.</p>
+      <div class="palettes big-image">
+        <img src="screenshots/palettes.png" width="1600" height="559" loading="lazy"
+             alt="One terminal window in the Dark, Ember, Fern, Violet, Light, Paper, Dawn and High contrast palettes.">
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <h2 class="center">The everyday things, done properly</h2>
+      <ul class="list">
+        <li><h3>Tabs and splits</h3><p>Split right or down, move between panes from the keyboard, and drag tabs into order.</p></li>
+        <li><h3>Tabs named usefully</h3><p>Each tab shows its folder or running program. A path bar shows where you are and whether the shell is busy.</p></li>
+        <li><h3>Command palette</h3><p>Press ⇧⌘P to find and run what's in the menus.</p></li>
+        <li><h3>Your shortcuts</h3><p>Change them in Settings by pressing the new keys.</p></li>
+        <li><h3>Prompt styles</h3><p>Pick one of eight for zsh without Nymbra editing your dotfiles.</p></li>
+        <li><h3>Full-screen programs</h3><p>Runs vim, htop and lazygit, with mouse support and input methods such as Japanese and Chinese.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap center">
+      <h2>Your terminal stays yours</h2>
+      <p>No account, no analytics, no third-party code. Nymbra makes a request of its own only when you choose Check for Updates. With shell integration on, your last 1,000 commands are saved in a plain file on your Mac.</p>
+    </div>
+  </section>
+
+  <section class="band" id="install">
+    <div class="wrap">
+      <h2 class="center">Install in three steps</h2>
+      <ol class="steps">
+        <li>
+          <h3>Download and drag</h3>
+          <p><a href="https://github.com/Davin-X/nymbra/releases/latest/download/Nymbra.dmg">Download Nymbra.dmg</a>, open it, and drag Nymbra to Applications. There's also a <a href="https://github.com/Davin-X/nymbra/releases/latest/download/Nymbra.zip">zip</a>.</p>
+        </li>
+        <li>
+          <h3>Allow the first launch</h3>
+          <p>Nymbra isn't notarized by Apple yet, so macOS blocks it at first. Run this in your current terminal:</p>
+          <div class="command">
+            <code>xattr -dr com.apple.quarantine /Applications/Nymbra.app</code>
+            <button type="button" id="copy">Copy</button>
+          </div>
+          <p>Rather not use a command? On macOS 15 or later, open Nymbra once, then choose Open Anyway in System Settings, Privacy &amp; Security. On macOS 14 or earlier, right-click the app and choose Open.</p>
+        </li>
+        <li>
+          <h3>Open Nymbra</h3>
+          <p>For finish notices, turn on <a href="https://github.com/Davin-X/nymbra#settings">shell integration</a> and open a new tab.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band" id="faq">
+    <div class="wrap">
+      <h2 class="center">Questions before you download</h2>
+      <div class="faq">
+        <details>
+          <summary>Why does macOS warn me about it?</summary>
+          <p>The app is ad-hoc signed but not notarized, so Apple hasn't checked it. You can <a href="https://github.com/Davin-X/nymbra/blob/main/docs/VERIFYING_RELEASES.md">verify a release's checksum and build attestation</a>, or build it yourself with <code>make app</code>.</p>
+        </details>
+        <details>
+          <summary>Can it replace iTerm2 or Ghostty?</summary>
+          <p>Not completely yet. It's an early release, and restoring sessions after you quit is still to come. See the <a href="https://github.com/Davin-X/nymbra/blob/main/docs/ROADMAP.md">roadmap</a>.</p>
+        </details>
+        <details>
+          <summary>Does it run on Intel Macs?</summary>
+          <p>The download is for Apple Silicon only.</p>
+        </details>
+        <details>
+          <summary>What happens when I update?</summary>
+          <p>A newly downloaded copy needs the first-launch step again, and macOS may ask again for access to your Desktop, Documents or Downloads folders.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="wrap">
+      <img src="media/icon.png" width="72" height="72" alt="">
+      <h2>Stop checking if it's finished</h2>
+      <div class="actions">
+        <a class="btn" href="https://github.com/Davin-X/nymbra/releases/latest/download/Nymbra.dmg">Download for Mac</a>
+      </div>
+      <p class="under">Free and open source. Apple Silicon, macOS 11 or later.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Nymbra, built with AppKit and CoreText.</span>
+    <a href="https://github.com/Davin-X/nymbra">GitHub</a>
+    <a href="https://github.com/Davin-X/nymbra/releases">Releases</a>
+    <a href="https://github.com/Davin-X/nymbra/blob/main/CHANGELOG.md">Changelog</a>
+    <a href="https://github.com/Davin-X/nymbra/issues">Report a problem</a>
+  </div>
+</footer>
+
+<script>
+  const copy = document.getElementById("copy");
+  copy.addEventListener("click", async () => {
+    const command = copy.previousElementSibling;
+    try {
+      await navigator.clipboard.writeText(command.textContent);
+      copy.textContent = "Copied";
+    } catch {
+      getSelection().selectAllChildren(command);
+      copy.textContent = "Press ⌘C";
+    }
+    setTimeout(() => { copy.textContent = "Copy"; }, 2000);
+  });
+</script>
+</body>
+</html>
