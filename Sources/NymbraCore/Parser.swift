@@ -494,9 +494,13 @@ public final class Parser {
     private func shellMark(_ payload: String) {
         // The mark is the payload up to the first `;`; only `C` and `D` carry more.
         switch payload.prefix(while: { $0 != ";" }) {
-        case "A": onShellMark?(.promptStart)
+        case "A":
+            screen.markPrompt(true)
+            onShellMark?(.promptStart)
         case "B": onShellMark?(.commandStart)
-        case "C": onShellMark?(.commandExecuted(command(in: payload)))
+        case "C":
+            screen.markPrompt(false)
+            onShellMark?(.commandExecuted(command(in: payload)))
         case "D":
             // `D` alone is "finished, status not reported"; `D;0` is success.
             let status = payload.split(separator: ";", omittingEmptySubsequences: false).dropFirst().first
