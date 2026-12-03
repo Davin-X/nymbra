@@ -109,7 +109,11 @@ final class TermView: NSView {
 
     /// The current selection, if any. An optional rather than an empty selection,
     /// so a plain click clears the highlight instead of leaving one cell lit.
-    private var selection: Selection?
+    private var selection: Selection? {
+        didSet { selectionSnapshot = selectedText }
+    }
+    private var selectionSnapshot = ""
+    var hasSelection: Bool { selection != nil }
     /// Where a drag started. Kept apart from the selection so that the highlight
     /// only appears once the pointer has actually moved.
     private var dragAnchor: Selection.Position?
@@ -402,7 +406,9 @@ final class TermView: NSView {
         var inks = [Ink](repeating: .own, count: columns)
         for (index, match) in state.matches.enumerated() where match.row == absoluteRow {
             let ink: Ink = index == state.currentIndex ? .current : .match
-            for column in max(match.column, 0)..<min(match.column + match.columns, columns) {
+            // A match can be older than the grid: narrower now than where it was.
+            let lower = min(max(match.column, 0), columns)
+            for column in lower..<max(lower, min(match.column + match.columns, columns)) {
                 inks[column] = ink
             }
         }
@@ -680,12 +686,20 @@ final class TermView: NSView {
     /// text it was made on: it is held in viewport rows.
     private func moveViewport(_ change: () -> Void) {
         let top = seenAppendedCount &- scrollOffset
+        let snapshot = selectionSnapshot
         change()
         let moved = top &- (seenAppendedCount &- scrollOffset)
-        guard moved != 0 else { return }
-        selection?.anchor.row += moved
-        selection?.head.row += moved
-        dragAnchor?.row += moved
+        if moved != 0 {
+            if var shifted = selection {
+                shifted.anchor.row += moved
+                shifted.head.row += moved
+                selection = shifted
+            }
+            dragAnchor?.row += moved
+        }
+        // Moving is not reselecting: compare with the text first selected.
+        selectionSnapshot = snapshot
+        dropStaleSelection()
     }
 
     /// Positive moves the viewport up into history, the direction a scroll-up
@@ -723,6 +737,7 @@ final class TermView: NSView {
             scrollOffset = Screen.pinnedScrollOffset(scrollOffset, linesAppended: moved,
                                                      historyCount: screen.scrollback.count)
         }
+        scheduleFindRefresh()
         // Mid-frame (DEC 2026): hold the last complete picture. A program that
         // never ends its frame is not allowed to freeze the view — after a short
         // wait the screen is drawn as it stands, which is what xterm and kitty do.
@@ -740,6 +755,16 @@ final class TermView: NSView {
         syncTimeout = nil
         needsDisplay = true
         updateScroller()
+    }
+
+    /// A selection is a place in the viewport. Once other text is there, it
+    /// would copy something the person never selected.
+    private func dropStaleSelection() {
+        // Mid-frame the text is half redrawn; the end of the frame checks again.
+        guard selection != nil, !screen.synchronizedOutput,
+              selectedText != selectionSnapshot else { return }
+        selection = nil
+        needsDisplay = true
     }
 
     // MARK: - Scroller
@@ -1067,12 +1092,12 @@ final class TermView: NSView {
         needsDisplay = true
     }
 
-    /// Clear the screen and the saved lines. `ED 3` is exactly "erase saved
-    /// lines", which is the same thing xterm's Clear Scrollback does.
+    /// Clear the screen and the saved lines, keeping the line being typed.
     func clearBuffer() {
         selection = nil
-        screen.eraseInDisplay(3)
+        screen.clearBuffer()
         returnToLiveScreen()
+        refreshFind()
         needsDisplay = true
     }
 
@@ -1090,6 +1115,10 @@ final class TermView: NSView {
     }
 
     private var findState: FindState?
+    private var findRefresh: Timer?
+    private var findCost: TimeInterval = 0
+    /// The matches were looked for again, so their count may have changed.
+    var onFindRefresh: (() -> Void)?
     var findHasMatches: Bool { findState?.matches.isEmpty == false }
     var findStatus: String {
         guard let state = findState, !state.query.isEmpty else { return "0 matches" }
@@ -1128,12 +1157,35 @@ final class TermView: NSView {
         scrollToMatch(state.matches[state.currentIndex])
     }
 
-    private func findAll() {
+    /// Output moves and changes the matched text. At most one search per
+    /// interval, so a flood cannot postpone it for ever or run it per chunk.
+    private func scheduleFindRefresh() {
+        guard findState?.query.isEmpty == false, findRefresh == nil else { return }
+        // A search of a huge history takes seconds: leave nine tenths of the time free.
+        findRefresh = Timer.scheduledTimer(withTimeInterval: max(0.2, 10 * findCost),
+                                           repeats: false) { [weak self] _ in
+            self?.findRefresh = nil
+            self?.refreshFind()
+        }
+    }
+
+    private func refreshFind() {
+        guard findState != nil else { return }
+        findAll(keepingPlace: true)
+        needsDisplay = true
+        onFindRefresh?()
+    }
+
+    /// `keepingPlace` leaves the viewport and the current match where they are.
+    private func findAll(keepingPlace: Bool = false) {
         guard var state = findState else { return }
         // The matching itself is the model's, so it is asserted there: what this
         // method owns is turning a result into what the overlay draws and which
         // match is current.
-        switch Find.matches(in: screen, query: state.query, options: state.options) {
+        let started = Date()
+        let result = Find.matches(in: screen, query: state.query, options: state.options)
+        findCost = -started.timeIntervalSinceNow
+        switch result {
         case .invalidPattern:
             state.matches = []
             state.invalidPattern = true
@@ -1141,10 +1193,11 @@ final class TermView: NSView {
         case .matches(let matches):
             state.matches = matches
             state.invalidPattern = false
-            state.currentIndex = matches.isEmpty ? -1 : 0
+            let wanted = keepingPlace ? max(state.currentIndex, 0) : 0
+            state.currentIndex = min(wanted, matches.count - 1)
         }
         findState = state
-        if state.currentIndex >= 0 {
+        if !keepingPlace, state.currentIndex >= 0 {
             scrollToMatch(state.matches[state.currentIndex])
         }
     }

@@ -9,7 +9,6 @@ final class TerminalTab {
     private static let firstPane = PaneID(0)
     private var configuration: Configuration
     private var nextPaneID = TerminalTab.firstPane.raw + 1
-    var onSpawnFailure: ((Error) -> Void)?
     var focusedView: TermView? { panes[focusedPane]?.view }
 
     /// The strip's chip for this tab, so it can name itself.
@@ -108,6 +107,7 @@ final class TerminalTab {
             self?.updateTitle()
             self?.noteOutput()
         }
+        view.onFindRefresh = { [weak self] in self?.host?.updateFindCount() }
         terminal.onBell = { NSSound.beep() }
         terminal.onExit = { [weak self] in self?.paneExited(id) }
         return pane
@@ -127,7 +127,7 @@ final class TerminalTab {
             // A split starts where the pane it splits is, the way a new tab does.
             pane = try makePane(id: id, workingDirectory: currentDirectory)
         } catch {
-            onSpawnFailure?(error)
+            host?.onSpawnFailure?(error)
             return false
         }
         guard layout.split(focusedPane, axis: axis, adding: id) else {

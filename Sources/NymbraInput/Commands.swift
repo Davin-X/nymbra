@@ -96,7 +96,7 @@ public enum Command: String, CaseIterable, Sendable {
         case .splitDown:
             return "Put a new shell below this one"
         case .closePane:
-            return "Close the pane with the keyboard; the window, if it is the last one"
+            return "Close the pane with the keyboard; the tab, if it is the only one"
         case .focusNextPane:
             return "Move the keyboard to the next pane"
         case .focusPreviousPane:

@@ -589,6 +589,56 @@ func screenSuite(_ h: Harness) {
         h.equal(t.row(1), "def", "it stays where it was")
     }
 
+    // MARK: - Wrap flags and Clear Buffer
+
+    do {
+        let t = Term(rows: 4, cols: 5)
+        t.feed("abcdefg\u{1B}[H\u{1B}[2Jone\r\ntwo")
+        t.screen.resize(rows: 4, cols: 20)
+        h.equal(t.row(0), "one", "a cleared screen forgets its wraps")
+        h.equal(t.row(1), "two", "so unrelated lines are not joined")
+    }
+
+    do {
+        let t = Term(rows: 4, cols: 5)
+        t.feed("abcdefg\u{1B}[2;1H\u{1B}[L")
+        t.screen.resize(rows: 4, cols: 20)
+        h.equal(t.row(0), "abcde", "an inserted line breaks the wrap above it")
+        h.equal(t.row(2), "fg", "and the one below it")
+    }
+
+    do {
+        let t = Term(rows: 3, cols: 5)
+        t.feed("x\r\ny\r\nz\r\nabcdefg")
+        t.screen.clearBuffer()
+        h.equal(t.screen.scrollback.count, 0, "Clear Buffer empties the scrollback")
+        h.equal([t.row(0), t.row(1), t.row(2)], ["abcde", "fg", ""],
+                "and the screen, keeping the whole line the cursor is on")
+        h.equal(t.screen.cursor.row, 1, "with the cursor still on it")
+        t.screen.resize(rows: 3, cols: 20)
+        h.equal(t.row(0), "abcdefg", "which is still one line")
+    }
+
+    do {
+        let t = Term(rows: 4, cols: 10)
+        t.feed("old\r\n\u{1B}]133;A\u{07}top\r\n$ ")
+        t.screen.clearBuffer()
+        t.screen.clearBuffer()
+        h.equal([t.row(0), t.row(1)], ["top", "$"], "Clear Buffer keeps a two-line prompt whole")
+        t.feed("\u{1B}]133;C\u{07}\r\nout")
+        t.screen.clearBuffer()
+        h.equal([t.row(0), t.row(1)], ["out", ""], "but not once its command runs")
+    }
+
+    for limit in [10_000, 0] {
+        let t = Term(rows: 3, cols: 10)
+        t.screen.scrollbackLimit = limit
+        t.feed("a\r\nb\r\n\u{1B}]133;A\u{07}top\r\n$ ")
+        t.screen.clearBuffer()
+        h.equal([t.row(0), t.row(1)], ["top", "$"],
+                "the prompt's mark follows scrolling, with \(limit) lines saved")
+    }
+
     // MARK: - Find
 
     do {

@@ -147,13 +147,14 @@ func runPaletteTest(configuration: Configuration) -> Bool {
     palette.show(over: nil)
     press(17, "tab")
     let typingArrived = palette.query == "tab"
-    let filtered = !palette.visibleRows.isEmpty
-        && palette.visibleRows.count < commands.count
-        && palette.visibleRows.allSatisfy { $0.localizedCaseInsensitiveContains("tab") }
-    let firstMatch = commands.first {
+    // A row can match on its explanation, which it does not show.
+    let matching = commands.filter {
         $0.title.localizedCaseInsensitiveContains("tab")
             || $0.explanation.localizedCaseInsensitiveContains("tab")
     }
+    let filtered = !matching.isEmpty && matching.count < commands.count
+        && palette.visibleRows.count == matching.count
+    let firstMatch = matching.first
     let highlightAtTop = palette.selectedCommand == firstMatch
 
     // ↓ and ↑ move the highlight, and ↑ comes back to where it started.
@@ -372,6 +373,57 @@ func runFindTest(configuration: Configuration) -> Bool { // swiftlint:disable:th
     let stayedPut = morePrinted && view.currentScrollOffset > 0 && markerOnScreen()
     view.endFind()
 
+    // Results follow output that arrives while the bar is open. A selection
+    // follows its text, and is dropped once that text is gone.
+    window.search("NYMBRA_LATE9")
+    let absent = !view.findHasMatches
+    shell.send("echo NYMBRA_LATE$((4+5))\n")
+    let arrived = waitFor("NYMBRA_LATE9")
+    RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+    let refreshed = absent && arrived && window.findStatusText == "1 of 1"
+    view.selectAllText(nil)
+    view.selectAllText(nil)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    let selected = view.selectedText
+    shell.send("seq 3001 3100; echo NYMBRA_SEL$((5+5))\n")
+    let selectionHeld = waitFor("NYMBRA_SEL10") && !selected.isEmpty && view.selectedText == selected
+    shell.parser.feed("\u{1B}[H\u{1B}[2J\u{1B}[3J")
+    view.screenDidUpdate()
+    let selectionDropped = !view.hasSelection
+    // A repaint inside one synchronized frame that ends the same keeps it.
+    shell.parser.feed("HELLO")
+    view.screenDidUpdate()
+    view.selectAllText(nil)
+    shell.parser.feed("\u{1B}[?2026h\u{1B}[H\u{1B}[2J")
+    view.screenDidUpdate()
+    shell.parser.feed("HELLO\u{1B}[?2026l")
+    view.screenDidUpdate()
+    let repainted = view.hasSelection
+    view.endFind()
+
+    // A saved line keeps its old width, so a match can lie right of a narrower
+    // grid. Drawing it used to crash.
+    // Fed straight to the parser, so the line is the oldest one saved.
+    shell.parser.feed("\u{1B}[H\u{1B}[2J\u{1B}[3J" + String(repeating: " ", count: 60)
+        + "NYMBRA_WIDE" + String(repeating: "\r\n", count: 100))
+    let widePrinted = shell.screen.scrollback.count > 0
+    window.window.setContentSize(NSSize(width: 260, height: 500))
+    window.window.contentView?.layoutSubtreeIfNeeded()
+    view.startFind(query: "NYMBRA_WIDE")
+    let wideFound = widePrinted && view.findHasMatches && !pixels(of: view).isEmpty
+    // `ED 3` takes the line away, and the view draws before it searches again.
+    shell.screen.eraseInDisplay(3)
+    let wideStale = view.findHasMatches && !pixels(of: view).isEmpty
+    view.clearBuffer()
+    let wideCleared = wideStale && !view.findHasMatches
+    view.endFind()
+    let kept = refreshed && selectionHeld && selectionDropped && repainted
+        && wideFound && wideCleared
+    if !kept {
+        print("find-test\tFAIL: refreshed=\(refreshed) held=\(selectionHeld) "
+            + "dropped=\(selectionDropped) repainted=\(repainted) wide=\(wideFound) cleared=\(wideCleared)")
+    }
+
     // The extra tab's shell is a real process, so it is closed here rather than
     // left to the end of the process.
     window.selectTab(secondTab)
@@ -385,7 +437,7 @@ func runFindTest(configuration: Configuration) -> Bool { // swiftlint:disable:th
     let following = followedTab && followedBack
     let history = flooded && scrollerHiddenLive && historyFound && scrollerShown && stayedPut
     let ok = behaviour && options && following && controlsInside
-        && highlighted >= 1000 && leftBehind == 0 && currentIsMarked && history
+        && highlighted >= 1000 && leftBehind == 0 && currentIsMarked && history && kept
     let state = "printed=\(flag(printed)) bar=\(flag(barOpened)) typed=\(flag(typed)) "
         + "count=\(flag(counted)) next=\(flag(nextWalked)) previous=\(flag(previousWalked)) "
         + "escape=\(flag(escaped)) reopened=\(flag(reopened))"

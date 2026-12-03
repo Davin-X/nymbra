@@ -49,7 +49,10 @@ public final class Terminal {
 
     /// Bytes read but not yet parsed, and whether a delivery is already queued
     /// to parse them. Shared between the reader thread and `deliveryQueue`.
-    private let pendingLock = NSLock()
+    private let pendingLock = NSCondition()
+    /// A flood faster than the parser makes the reader wait here, and the full
+    /// PTY then makes the program wait.
+    private static let pendingLimit = 256 * 1024
     private var pending: [UInt8] = []
     private var deliveryScheduled = false
 
@@ -106,6 +109,7 @@ public final class Terminal {
             let count = ptyRead(master, into: &chunk)
             if count <= 0 { break }
             pendingLock.lock()
+            while pending.count >= Self.pendingLimit { pendingLock.wait() }
             pending.append(contentsOf: chunk[0..<count])
             let schedule = !deliveryScheduled
             deliveryScheduled = true
@@ -148,6 +152,7 @@ public final class Terminal {
         let bytes = pending
         pending.removeAll(keepingCapacity: true)
         deliveryScheduled = false
+        pendingLock.signal()
         pendingLock.unlock()
         guard !bytes.isEmpty else { return }
         parser.feed(bytes)

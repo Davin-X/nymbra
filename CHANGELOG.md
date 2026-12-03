@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- ⌘K clears the screen as well as the scrollback, keeping the current line, or
+  the whole prompt when shell integration marks it.
+
 ### Fixed
 
 - Quitting (⌘Q, the Dock, logging out) asks once before ending running commands,
@@ -15,8 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer moves the keyboard.
 - Cancel on "Close this pane?" no longer goes on to ask about closing the window.
 - ⌘W on a tab's only pane closes that tab, not the whole window.
-- A settings file that cannot be read is copied to `config.json.bak` before it is
-  replaced, and opening or revealing it no longer rewrites it.
+- A settings file that cannot be read, or holds values Nymbra cannot use, is
+  copied to `config.json.bak` before it is replaced, and opening or revealing it no longer rewrites it.
 - A setting changed just before quitting is saved.
 - Shell integration works when your zsh files move `ZDOTDIR`, and they run with
   your own `ZDOTDIR`.
@@ -32,7 +37,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clicking a pane focuses it while a program is reading the mouse, and
   Shift-drag selects there.
 - A selection stays on its text while the screen scrolls, and copies lines that
-  have moved out of view.
+  have moved out of view. It is dropped when that text changes. Find results
+  follow new output.
+- A flood of output no longer uses gigabytes of memory or freezes the window.
+- A crash in Find after narrowing the window and clearing the buffer.
+- Resizing no longer joins unrelated lines after a clear or a line insert.
+- zsh tabs give `ZDOTDIR` back after starting, so installers edit your own
+  `.zshrc`. A `zsh` started inside a tab no longer gets Nymbra's shell features.
+- A shell that will not start is reported from every tab.
 - Programs that track the pointer get hover movement, and a trackpad no longer
   floods them with scroll events.
 - Tab stops reach into the new columns after a window is widened.

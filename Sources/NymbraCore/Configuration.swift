@@ -278,8 +278,27 @@ public struct Configuration: Codable, Equatable, Sendable {
         var configuration = (try? JSONDecoder().decode(Configuration.self, from: data))
             ?? Configuration()
         warnings += configuration.normalise()
+        // The decoder replaces a value of the wrong type without a word, so
+        // compare with what it kept. Unknown top-level keys are reported above.
+        if warnings.allSatisfy({ $0.hasPrefix("ignoring unknown setting") }),
+           let data = try? JSONEncoder().encode(configuration),
+           let kept = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            warnings += lostSettings(in: object.filter { knownKeys.contains($0.key) }, kept: kept)
+        }
 
         return LoadResult(configuration: configuration, warnings: warnings)
+    }
+
+    private static func lostSettings(in file: [String: Any], kept: [String: Any],
+                                     prefix: String = "") -> [String] {
+        file.keys.sorted().flatMap { key -> [String] in
+            guard let value = file[key], !(value is NSNull) else { return [] }
+            if let section = value as? [String: Any], let other = kept[key] as? [String: Any] {
+                return lostSettings(in: section, kept: other, prefix: prefix + key + ".")
+            }
+            if let other = kept[key], (value as AnyObject).isEqual(other) { return [] }
+            return ["ignoring \"\(prefix + key)\": not a value Nymbra understands"]
+        }
     }
 
     /// Repair values that are out of range or meaningless, reporting each
@@ -382,10 +401,12 @@ public struct Configuration: Codable, Equatable, Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         var data = try encoder.encode(self)
         data.append(0x0A)  // a trailing newline, because it is a text file
-        // A file that does not parse is still the person's own text: keep it.
-        if let old = try? Data(contentsOf: url),
-           !((try? JSONSerialization.jsonObject(with: old)) is [String: Any]) {
-            try old.write(to: url.appendingPathExtension("bak"), options: .atomic)
+        // A file that did not load cleanly holds something this write would
+        // destroy, so it is kept beside the new one.
+        if FileManager.default.fileExists(atPath: url.path), !Configuration.load(from: url).isClean {
+            let backup = url.appendingPathExtension("bak")
+            try? FileManager.default.removeItem(at: backup)
+            try FileManager.default.copyItem(at: url, to: backup)
         }
         try data.write(to: url, options: .atomic)
     }
