@@ -293,8 +293,26 @@ func configurationSuite(_ h: Harness) {
     let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
     zsh.waitUntilExit()
     h.equal(printed.split(separator: "\n").last.map(String.init) ?? "",
-            "ran \(config.path) 1 \(generated.path) \(config.path)",
+            "ran \(config.path) 1 \(config.path) \(config.path)",
             "a ZDOTDIR set by the user's .zshenv is followed without losing the marks")
+
+    // The generated folder is only for starting up.
+    for userFolder in [home.path, repoless(home)] {
+        let zsh = Process(), output = Pipe()
+        zsh.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        zsh.arguments = ["-i", "-c", "print -r -- ${ZDOTDIR-unset}"]
+        zsh.environment = ["HOME": home.path, "ZDOTDIR": generated.path,
+                           "NYMBRA_USER_ZDOTDIR": userFolder]
+        zsh.standardInput = FileHandle.nullDevice
+        zsh.standardOutput = output
+        zsh.standardError = FileHandle.nullDevice
+        try? zsh.run()
+        let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        zsh.waitUntilExit()
+        h.equal(printed.split(separator: "\n").last.map(String.init) ?? "",
+                userFolder == home.path ? "unset" : userFolder,
+                "ZDOTDIR is the user's again, so tools edit their own .zshrc")
+    }
 
     // A real zsh draws each prompt inside and outside a repository.
     let repo = home.appendingPathComponent("repo")
@@ -465,7 +483,35 @@ func configurationSuite(_ h: Harness) {
     }
 }
 
+/// A file that cannot be read in full is somebody's work: saving keeps a copy.
+func settingsBackupSuite(_ h: Harness) {
+    h.suite("configuration backup")
+    for broken in ["{ not json", #"{"appearance":{"fontSize":"big"}}"#] {
+        let url = tempURL()
+        let backup = url.appendingPathExtension("bak")
+        defer {
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: backup)
+        }
+        try? Data(broken.utf8).write(to: url)
+        h.expect(!Configuration.load(from: url).isClean, "\(broken) is warned about")
+        try? Configuration().save(to: url)
+        h.equal(try? String(contentsOf: backup, encoding: .utf8), broken,
+                "and copied aside before it is written over")
+        try? FileManager.default.removeItem(at: backup)
+        try? Configuration().save(to: url)
+        h.expect(!FileManager.default.fileExists(atPath: backup.path),
+                 "a file that loads cleanly needs no copy")
+    }
+}
+
 // MARK: - Helpers
+
+private func repoless(_ home: URL) -> String {
+    let folder = home.appendingPathComponent("dotfiles")
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder.path
+}
 
 private func tempURL() -> URL {
     FileManager.default.temporaryDirectory

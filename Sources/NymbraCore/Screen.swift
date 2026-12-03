@@ -176,6 +176,8 @@ public final class Screen {
     /// that were joined by the terminal can be joined again, and only those.
     private var softWrapped: [Bool] = []
     public var scrollbackLimit = 10_000
+    /// The line, counted from the first ever saved, where the shell's prompt began.
+    private var promptLine: Int?
 
     private var savedPrimaryGrid: [Cell] = []
     private var savedPrimarySoftWrapped: [Bool] = []
@@ -328,6 +330,8 @@ public final class Screen {
             scrollUp(1)
         } else if cursor.row < rows - 1 {
             cursor.row += 1
+            // Reached by a new line, so not a continuation; a wrap marks it again.
+            softWrapped[cursor.row] = false
         }
     }
 
@@ -410,6 +414,9 @@ public final class Screen {
             }
             for col in 0..<cols { grid[scrollBottom * cols + col] = blankCell() }
             softWrapped[scrollBottom] = false
+            // The rows at the region's edges lost the neighbour they continued.
+            if scrollTop > 0 { softWrapped[scrollTop] = false }
+            if scrollBottom + 1 < rows { softWrapped[scrollBottom + 1] = false }
         }
     }
 
@@ -426,6 +433,8 @@ public final class Screen {
             }
             for col in 0..<cols { grid[scrollTop * cols + col] = blankCell() }
             softWrapped[scrollTop] = false
+            if scrollTop < scrollBottom { softWrapped[scrollTop + 1] = false }
+            if scrollBottom + 1 < rows { softWrapped[scrollBottom + 1] = false }
         }
     }
 
@@ -512,6 +521,10 @@ public final class Screen {
         let hi = min(cols - 1, to)
         guard lo <= hi else { return }
         for col in lo...hi { grid[offset(row, col)] = blankCell() }
+        if lo == 0 && hi == cols - 1 {
+            softWrapped[row] = false
+            if row + 1 < rows { softWrapped[row + 1] = false }
+        }
     }
 
     /// EL: 0 to end of line, 1 to start, 2 the whole line.
@@ -544,6 +557,39 @@ public final class Screen {
         cursor.pendingWrap = false
     }
 
+    /// The shell is about to print a prompt here, or has stopped showing one.
+    func markPrompt(_ showing: Bool) {
+        guard !altScreenActive else { return }
+        promptLine = showing ? scrollback.appendedCount &+ cursor.row : nil
+    }
+
+    /// Forget everything but the prompt or line the cursor is on, which moves to
+    /// the top with the rows it wrapped from. A full-screen program keeps its screen.
+    // shortcut: a two-line prompt is whole only with shell marks, and a resize can
+    // leave the mark off its row; track the mark through reflow if that bites.
+    public func clearBuffer() {
+        scrollback.removeAll()
+        guard !altScreenActive else { return }
+        var first = cursor.row
+        if let promptLine {
+            let row = promptLine &- scrollback.appendedCount
+            if row >= 0 { first = min(first, row) }
+        }
+        while first > 0 && softWrapped[first] { first -= 1 }
+        promptLine = promptLine.map { $0 &- first }
+        grid.removeFirst(first * cols)
+        grid.append(contentsOf: repeatElement(blankCell(), count: first * cols))
+        softWrapped.removeFirst(first)
+        softWrapped.append(contentsOf: repeatElement(false, count: first))
+        softWrapped[0] = false
+        cursor.row -= first
+        var last = cursor.row
+        while last + 1 < rows && softWrapped[last + 1] { last += 1 }
+        for row in (last + 1)..<rows {
+            eraseCells(row: row, from: 0, to: cols - 1)
+        }
+    }
+
     // MARK: - Insert and delete
 
     /// IL. Per DEC STD 070 the cursor moves to the left margin.
@@ -555,8 +601,10 @@ public final class Screen {
             let source = (row - count) * cols
             let destination = row * cols
             for col in 0..<cols { grid[destination + col] = grid[source + col] }
+            softWrapped[row] = softWrapped[row - count]
             row -= 1
         }
+        if scrollBottom + 1 < rows { softWrapped[scrollBottom + 1] = false }
         for row in cursor.row..<(cursor.row + count) { eraseCells(row: row, from: 0, to: cols - 1) }
         cursor.col = 0
         cursor.pendingWrap = false
@@ -571,8 +619,10 @@ public final class Screen {
             let source = (row + count) * cols
             let destination = row * cols
             for col in 0..<cols { grid[destination + col] = grid[source + col] }
+            softWrapped[row] = softWrapped[row + count]
             row += 1
         }
+        softWrapped[cursor.row] = false
         for row in (scrollBottom - count + 1)...scrollBottom { eraseCells(row: row, from: 0, to: cols - 1) }
         cursor.col = 0
         cursor.pendingWrap = false

@@ -77,10 +77,8 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
 
     private(set) var isClosed = false
 
-    var onSpawnFailure: ((Error) -> Void)? {
-        get { tabs[focusedTab]?.onSpawnFailure }
-        set { tabs[focusedTab]?.onSpawnFailure = newValue }
-    }
+    /// A new tab or split whose shell would not start. Tabs report through here.
+    var onSpawnFailure: ((Error) -> Void)?
 
     /// The view the keyboard is in: what Copy, Paste and Select All act on.
     var focusedView: TermView? { tabs[focusedTab]?.focusedView }
@@ -370,7 +368,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
         updateFindCount()
     }
 
-    private func updateFindCount() {
+    func updateFindCount() {
         findCountLabel.stringValue = focusedView?.findStatus ?? "0 matches"
         let hasMatches = focusedView?.findHasMatches ?? false
         findPreviousButton.isEnabled = hasMatches

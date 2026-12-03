@@ -93,6 +93,9 @@ mechanism again.
 Turning it on does not edit anything of yours. Nymbra starts the shell with
 `ZDOTDIR` pointing at a directory of its own inside the application support
 folder, whose files load your own startup files first and then a small snippet.
+Once the shell has started, `ZDOTDIR` is yours again, so installers edit your own
+files. The catch: a `zsh` or `exec zsh` typed inside a tab loads only your files,
+without Nymbra's features; open a new tab to get them back.
 Turning it off stops pointing at them; there is nothing to undo. Your zsh history
 stays in your own `.zsh_history`, not in that folder.
 

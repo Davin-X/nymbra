@@ -53,6 +53,36 @@ func ptySuite(_ h: Harness) {
         h.expect(closed, "and the descriptor closed")
     }
 
+    // A program printing faster than it is parsed is made to wait, instead of
+    // its output piling up in memory.
+    do {
+        let queue = DispatchQueue(label: "nymbra.check.flood")
+        let exited = DispatchSemaphore(value: 0)
+        let marker = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nymbra-flood-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: marker) }
+        if let terminal = try? Terminal(size: GridSize(rows: 24, cols: 80), shell: "/bin/sh",
+                                        deliveryQueue: queue) {
+            terminal.onExit = { exited.signal() }
+            terminal.start()
+            queue.suspend()
+            terminal.send("head -c 4000000 /dev/zero | tr '\\0' a; touch '\(marker.path)'\n")
+            Thread.sleep(forTimeInterval: 2)
+            h.expect(!FileManager.default.fileExists(atPath: marker.path),
+                     "an unparsed flood stops the program")
+            queue.resume()
+            var finished = false
+            for _ in 0..<200 where !finished {
+                finished = FileManager.default.fileExists(atPath: marker.path)
+                if !finished { Thread.sleep(forTimeInterval: 0.05) }
+            }
+            h.expect(finished, "and it goes on once the output is taken")
+            terminal.terminate()
+            h.expect(exited.wait(timeout: .now() + 10) == .success, "the flooded terminal ends")
+        } else {
+            h.expect(false, "a terminal starts")
+        }
+    }
 
     // MARK: A shell that was asked for
 
