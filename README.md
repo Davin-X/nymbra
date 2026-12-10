@@ -275,6 +275,17 @@ Full plan and acceptance criteria: [docs/ROADMAP.md](docs/ROADMAP.md). What chan
 
 Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first, in particular the architecture rule and the requirement that `make check` passes.
 
+## More Mac apps by me
+
+| | App | What it does |
+|:-:|---|---|
+| <a href="https://davin-x.github.io/project-purge/"><img src="https://davin-x.github.io/icons/project-purge.png" width="40" alt=""></a> | [**Project Purge**](https://davin-x.github.io/project-purge/) | See what's eating your developer disk, and clean it safely |
+| <a href="https://davin-x.github.io/visto-gallery/"><img src="https://davin-x.github.io/icons/vistogallery.png" width="40" alt=""></a> | [**VistoGallery**](https://davin-x.github.io/visto-gallery/) | Photo viewer, RAW editor and duplicate cleaner, with no cloud lock-in |
+| <a href="https://davin-x.github.io/dockmission/"><img src="https://davin-x.github.io/icons/dockmission.png" width="40" alt=""></a> | [**Dockmission**](https://davin-x.github.io/dockmission/) | Window switcher where every window keeps its seat |
+| <a href="https://davin-x.github.io/mergefolders/"><img src="https://davin-x.github.io/icons/mergefolders.png" width="40" alt=""></a> | [**Merge Folders**](https://davin-x.github.io/mergefolders/) | Merge folders from Finder or Terminal without overwriting files |
+
+All of them: [davin-x.github.io](https://davin-x.github.io/)
+
 ## License
 
 [MIT](LICENSE). Built only on Apple's frameworks. The default typeface is the system's Menlo, and no font is redistributed.
