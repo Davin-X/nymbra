@@ -28,6 +28,10 @@
   :root[data-theme=light] { color-scheme:light }
   :root[data-theme=dark] { color-scheme:dark }
   #theme { border:0; background:none; color:inherit; font:inherit; font-size:1.2rem; cursor:pointer; padding:0 .3rem }
+  #theme svg { display:block }
+  #theme .sun, :root[data-theme=dark] #theme .moon { display:none }
+  :root[data-theme=dark] #theme .sun { display:block }
+  @media (prefers-color-scheme:dark) { :root:not([data-theme=light]) #theme .sun { display:block } :root:not([data-theme=light]) #theme .moon { display:none } }
 
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; scroll-padding-top: 80px; }
@@ -165,7 +169,7 @@
       <a href="#faq">Questions</a>
       <a href="https://github.com/Davin-X/nymbra">GitHub</a>
     </nav>
-    <button id="theme" type="button" aria-label="Switch light or dark theme">◐</button>
+    <button id="theme" type="button" aria-label="Switch light or dark theme"><svg class="moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg><svg class="sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg></button>
     <a class="btn small" href="https://github.com/Davin-X/nymbra/releases/latest/download/Nymbra.dmg">Download</a>
   </div>
 </header>
