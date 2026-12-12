@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Command Palette and Command History show the selected row clearly, close
+  when another window takes the keyboard, and are only as tall as their list.
+  History shortens a long command only as far as the row needs.
 - ⌘V, ⌘C and ⌘A in a panel's search box act on the box, not on the terminal
   behind it.
 - Quitting (⌘Q, the Dock, logging out) asks once before ending running commands,

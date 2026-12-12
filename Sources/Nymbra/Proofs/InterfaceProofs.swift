@@ -185,12 +185,41 @@ func runPaletteTest(configuration: Configuration) -> Bool {
     press(53, "\u{1B}")
     let escaped = !palette.isShowing && chosen == nil
 
-    let ok = opensOnScreen && listedAll && showsShortcuts && returnRanFirst && closedAfterRunning
+    // The panel is only as tall as its rows, and goes away when another window takes the keyboard.
+    palette.show(over: nil)
+    palette.updateQuery("")
+    let tall = palette.window?.frame.height ?? 0
+    palette.updateQuery("no such command")
+    let fits = (palette.window?.frame.height ?? tall) < tall
+    NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: palette.window)
+    let leaves = !palette.isShowing
+
+    // A long history line is cut only to fit the row, and keeps both ends. Both a very long
+    // line and one only a little too wide.
+    let trimmed = [300, 80].allSatisfy { count in
+        let long = "git log " + String(repeating: "x", count: count) + " --oneline"
+        let timeline = CommandTimeline(records: [CommandRecord(command: long, status: 0, seconds: 1,
+                                                               directory: nil, finishedAt: Date())])
+        let history = CommandHistoryController(timeline: timeline, configuration: configuration) { _ in }
+        let row = history.visibleRows.first ?? ""
+        return row.hasPrefix("git log xxxxxxxxxxxx") && row.contains("x --oneline  —")
+            && row.contains("…") && row.count > 50
+    }
+
+    let deep = CommandTimeline(records: [CommandRecord(
+        command: "ls", status: 0, seconds: 1,
+        directory: "/" + String(repeating: "deep-folder/", count: 20), finishedAt: Date())])
+    let short = CommandHistoryController(timeline: deep, configuration: configuration) { _ in }
+    let whole = short.visibleRows.first?.hasPrefix("ls  —") == true
+
+    let ok = whole && fits && leaves && trimmed && opensOnScreen && listedAll && showsShortcuts && returnRanFirst && closedAfterRunning
         && typingArrived && filtered && highlightAtTop && arrowsMove && returnRanHighlighted && escaped
     print("palette-test\topens=\(flag(opensOnScreen)) listed=\(flag(listedAll)) "
           + "shortcuts=\(flag(showsShortcuts)) typed=\(flag(typingArrived)) filtered=\(flag(filtered)) "
           + "top=\(flag(highlightAtTop)) arrows=\(flag(arrowsMove)) "
-          + "return=\(flag(returnRanFirst && returnRanHighlighted)) escape=\(flag(escaped))")
+          + "return=\(flag(returnRanFirst && returnRanHighlighted)) escape=\(flag(escaped)) "
+          + "fits=\(flag(fits)) leaves=\(flag(leaves)) trimmed=\(flag(trimmed)) "
+          + "whole=\(flag(whole))")
     return ok
 }
 

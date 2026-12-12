@@ -6,7 +6,7 @@ import NymbraInput
 ///
 /// The command history is the same panel over different rows: it overrides
 /// `rows(matching:)` and `activate(_:)`.
-class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
+class CommandPaletteController: NSWindowController, NSTextFieldDelegate, NSWindowDelegate {
     private let commands: [Command]
     private let onSelect: (Command) -> Void
     private let searchField = NSTextField()
@@ -17,6 +17,7 @@ class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
     private var visibleRowData: [Row] = []
     private var selectedIndex = 0
     private weak var parentWindow: NSWindow?
+    private var listHeight: NSLayoutConstraint?
 
     struct Row {
         let title: String
@@ -48,6 +49,7 @@ class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
         panel.level = .floating
         super.init(window: panel)
         panel.title = panelTitle
+        panel.delegate = self
 
         buildContent(in: panel)
         reload(configuration: configuration)
@@ -86,6 +88,8 @@ class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
         content.translatesAutoresizingMaskIntoConstraints = false
         panel.contentView = NSView()
         panel.contentView?.addSubview(content)
+        let listHeight = scroll.heightAnchor.constraint(equalToConstant: 34)
+        self.listHeight = listHeight
         NSLayoutConstraint.activate([
             content.leadingAnchor.constraint(equalTo: panel.contentView!.leadingAnchor),
             content.trailingAnchor.constraint(equalTo: panel.contentView!.trailingAnchor),
@@ -93,7 +97,7 @@ class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
             content.bottomAnchor.constraint(equalTo: panel.contentView!.bottomAnchor),
             searchField.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -36),
             scroll.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -36),
-            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 240),
+            listHeight,
             results.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
         ])
     }
@@ -184,6 +188,7 @@ class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
         }
 
         visibleRowData = rows(matching: query)
+        defer { fitPanel() }
         selectedIndex = min(selectedIndex, max(visibleRowData.count - 1, 0))
 
         guard !visibleRowData.isEmpty else {
@@ -210,6 +215,20 @@ class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
         updateSelection()
     }
 
+    /// The list is as tall as its rows, up to eight; the panel keeps its top edge.
+    private func fitPanel() {
+        guard let window, let content = window.contentView?.subviews.first else { return }
+        listHeight?.constant = CGFloat(min(max(visibleRowData.count, 1), 8)) * 36 - 2
+        let top = NSPoint(x: window.frame.minX, y: window.frame.maxY)
+        window.setContentSize(NSSize(width: 520, height: content.fittingSize.height))
+        window.setFrameTopLeftPoint(top)
+    }
+
+    /// Another window took the keyboard. Not `dismiss()`, which would take it back.
+    func windowDidResignKey(_ notification: Notification) {
+        window?.orderOut(nil)
+    }
+
     /// The text of a row: the command's name, and the shortcut it answers to now.
     private func rowTitle(for command: Command) -> String {
         let shortcut = Command.shortcut(for: command, overrides: configuration.keyboard.overrides)
@@ -218,10 +237,12 @@ class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
     }
 
     private func rowButton(_ row: Row, index: Int) -> NSButton {
-        let button = NSButton(title: row.title, target: self, action: #selector(rowClicked(_:)))
+        let button = NSButton(title: "\u{2003}\(row.title)", target: self, action: #selector(rowClicked(_:)))
         button.tag = index
         button.alignment = .left
-        button.bezelStyle = .rounded
+        button.isBordered = false
+        button.wantsLayer = true
+        button.layer?.cornerRadius = 6
         button.setButtonType(.momentaryPushIn)
         button.toolTip = row.tooltip
         button.lineBreakMode = .byTruncatingTail
@@ -244,9 +265,11 @@ class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
     private func updateSelection() {
         for (index, view) in results.arrangedSubviews.enumerated() {
             guard let button = view as? NSButton else { continue }
-            button.state = index == selectedIndex ? .on : .off
-            button.highlight(button.state == .on)
-            if index == selectedIndex { button.scrollToVisible(button.bounds) }
+            let selected = index == selectedIndex
+            button.layer?.backgroundColor = selected ? NSColor.selectedContentBackgroundColor.cgColor : nil
+            button.contentTintColor = selected ? .alternateSelectedControlTextColor : .labelColor
+            button.setAccessibilitySelected(selected)
+            if selected { button.scrollToVisible(button.bounds) }
         }
     }
 
