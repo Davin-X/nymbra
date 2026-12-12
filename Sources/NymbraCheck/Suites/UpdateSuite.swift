@@ -19,4 +19,11 @@ func updateSuite(_ h: Harness) {
     h.expect(!UpdateCheck.isNewer("v0.2", than: "0.2.0"), "a missing component is zero")
     h.expect(!UpdateCheck.isNewer("v0.2.0", than: "0.2.1"), "an older release is not newer")
     h.expect(!UpdateCheck.isNewer("nonsense", than: "0.2.0"), "an unreadable tag is never newer")
+
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    let hoursAgo = { (hours: Double) in now.addingTimeInterval(-hours * 3600) }
+    h.expect(UpdateCheck.isDue(lastChecked: nil, now: now), "never checked is due")
+    h.expect(!UpdateCheck.isDue(lastChecked: hoursAgo(23), now: now), "23 hours is too soon")
+    h.expect(UpdateCheck.isDue(lastChecked: hoursAgo(24), now: now), "a day later is due")
+    h.expect(UpdateCheck.isDue(lastChecked: hoursAgo(-1), now: now), "a clock that moved back is due")
 }

@@ -355,6 +355,8 @@ extension SettingsWindowController {
         confirmToggle.action = #selector(confirmChanged(_:))
         shellIntegrationToggle.target = self
         shellIntegrationToggle.action = #selector(shellIntegrationChanged(_:))
+        updateCheckToggle.target = self
+        updateCheckToggle.action = #selector(updateCheckChanged(_:))
 
         pane.addArrangedSubview(formGrid([
             ("Cursor shape", cursorSegments),
@@ -365,6 +367,8 @@ extension SettingsWindowController {
             ("", note("Warns when a command is still running.")),
             ("", shellIntegrationToggle),
             ("", note("Command History and notifications. New tabs only (zsh).")),
+            ("", updateCheckToggle),
+            ("", note("Asks GitHub once every 24 hours. Nothing is downloaded or installed.")),
         ]))
         return pane
     }

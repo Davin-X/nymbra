@@ -19,6 +19,20 @@ final class AppController: NSObject {
     private(set) var commandHistoryController: CommandHistoryController?
     private var pendingSave: DispatchWorkItem?
 
+    private var automaticUpdates = false
+    private var updateTimer: Timer?
+    private var lastUpdateCheck: Date?
+    /// A newer release, while there is one to point at.
+    private var availableUpdate: Release? {
+        didSet { windows.forEach(showUpdate(in:)) }
+    }
+    /// Holds the last reply; its modification date is the last time GitHub was asked.
+    private var updateStamp: URL {
+        Configuration.supportDirectory.appendingPathComponent("update-check.json")
+    }
+    /// Ephemeral, so the check leaves no cookies or cache behind.
+    private let updateSession = URLSession(configuration: .ephemeral)
+
     /// What the notification system talks to when a finished command has been
     /// announced and somebody clicks it.
     ///
@@ -112,6 +126,7 @@ final class AppController: NSObject {
             }
         }
         windows.append(window)
+        showUpdate(in: window)
         window.makeKeyAndOrderFront()
         return window
     }
@@ -227,7 +242,10 @@ final class AppController: NSObject {
     /// terminal changing, not a mock-up.
     func apply(_ configuration: Configuration) {
         let shortcutsChanged = self.configuration.keyboard.overrides != configuration.keyboard.overrides
+        let updatesChanged = self.configuration.behaviour.checkForUpdates
+            != configuration.behaviour.checkForUpdates
         self.configuration = configuration
+        if updatesChanged { scheduleUpdateChecks() }
         for window in windows { window.apply(configuration) }
         commandPaletteController?.reload(configuration: configuration)
         commandHistoryController?.reload(configuration: configuration)
@@ -441,7 +459,7 @@ final class AppController: NSObject {
     }
 
     /// One release, as much of it as the check reads.
-    private struct Release: Decodable {
+    private struct Release: Codable {
         let tagName: String
         let htmlURL: URL
 
@@ -451,37 +469,108 @@ final class AppController: NSObject {
         }
     }
 
-    /// Ask GitHub for the newest release, and only when the person asks.
-    ///
-    /// There is no timer and no check at launch: the README's promise that
-    /// Nymbra sends nothing on its own holds, and this request is made by a
-    /// click. It reaches GitHub, which sees the same IP any download would.
-    @objc func checkForUpdates(_ sender: Any?) {
+    /// Check once a day from now on. Only the real launch calls this, so no
+    /// proof ever goes online.
+    func startAutomaticUpdateChecks() {
+        // A bare binary has no version to compare, so it has nothing to ask.
+        guard Bundle.main.bundleIdentifier != nil,
+              UpdateCheck.version(from: currentVersion) != nil else { return }
+        automaticUpdates = true
+        scheduleUpdateChecks()
+    }
+
+    private func scheduleUpdateChecks() {
+        updateTimer?.invalidate()
+        updateTimer = nil
+        guard automaticUpdates, configuration.behaviour.checkForUpdates else {
+            availableUpdate = nil
+            return
+        }
+        let cached = try? Data(contentsOf: updateStamp)
+        availableUpdate = newer(cached.flatMap { try? JSONDecoder().decode(Release.self, from: $0) })
+        checkIfDue()
+        // Hourly, so a Mac that slept or an app left open is not a day late.
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            self?.checkIfDue()
+        }
+    }
+
+    private func checkIfDue() {
+        let stamped = (try? FileManager.default.attributesOfItem(atPath: updateStamp.path))?[.modificationDate]
+        guard UpdateCheck.isDue(lastChecked: lastUpdateCheck ?? stamped as? Date, now: Date())
+        else { return }
+        // Stamped before asking, so a Mac that is offline also waits a day.
+        lastUpdateCheck = Date()
+        writeUpdateStamp((try? Data(contentsOf: updateStamp)) ?? Data())
+        // Silent: a failure or "up to date" is nothing to interrupt anyone with.
+        fetchLatestRelease { [weak self] latest, _ in
+            if let latest { self?.remember(latest) }
+        }
+    }
+
+    private func writeUpdateStamp(_ data: Data) {
+        try? FileManager.default.createDirectory(at: Configuration.supportDirectory,
+                                                 withIntermediateDirectories: true)
+        try? data.write(to: updateStamp, options: .atomic)
+    }
+
+    private func remember(_ latest: Release) {
+        guard automaticUpdates, configuration.behaviour.checkForUpdates else { return }
+        writeUpdateStamp((try? JSONEncoder().encode(latest)) ?? Data())
+        availableUpdate = newer(latest)
+    }
+
+    private var currentVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    }
+
+    private func newer(_ release: Release?) -> Release? {
+        guard let release, release.htmlURL.scheme == "https",
+              UpdateCheck.isNewer(release.tagName, than: currentVersion) else { return nil }
+        return release
+    }
+
+    private func showUpdate(in window: TerminalWindow) {
+        let tag = availableUpdate?.tagName
+        window.pathBar.showUpdate(tag.map { $0.hasPrefix("v") ? String($0.dropFirst()) : $0 })
+        window.pathBar.onUpdate = { [weak self] in
+            if let url = self?.availableUpdate?.htmlURL { NSWorkspace.shared.open(url) }
+        }
+    }
+
+    /// The newest release on GitHub, delivered on the main queue.
+    private func fetchLatestRelease(_ done: @escaping (Release?, Error?) -> Void) {
         guard let url = URL(string: "https://api.github.com/repos/Davin-X/nymbra/releases?per_page=1")
         else { return }
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 15
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
-            DispatchQueue.main.async { self?.reportUpdate(data: data, error: error) }
+        updateSession.dataTask(with: request) { data, _, error in
+            let releases = data.flatMap { try? JSONDecoder().decode([Release].self, from: $0) }
+            DispatchQueue.main.async { done(releases?.first, error) }
         }.resume()
     }
 
-    private func reportUpdate(data: Data?, error: Error?) {
-        let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    /// The menu's check, which answers either way.
+    @objc func checkForUpdates(_ sender: Any?) {
+        fetchLatestRelease { [weak self] latest, error in
+            self?.reportUpdate(latest: latest, error: error)
+        }
+    }
+
+    private func reportUpdate(latest: Release?, error: Error?) {
+        let current = currentVersion
         if let error {
             showUpdateAlert(title: "Could not check for updates",
                             detail: "GitHub could not be reached.\n\n\(error.localizedDescription)")
             return
         }
-        guard let data,
-              let releases = try? JSONDecoder().decode([Release].self, from: data),
-              let latest = releases.first
-        else {
+        guard let latest else {
             showUpdateAlert(title: "Could not check for updates",
                             detail: "GitHub's reply could not be read.")
             return
         }
+        remember(latest)
         guard UpdateCheck.version(from: current) != nil else {
             showUpdateAlert(title: "Could not check for updates",
                             detail: "This build does not know its own version.")

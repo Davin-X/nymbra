@@ -150,6 +150,10 @@ public struct Configuration: Codable, Equatable, Sendable {
         /// cannot tell a finished command from a slow one.
         public var notifyAfterSeconds = Behaviour.defaultNotifyAfterSeconds
 
+        /// Ask GitHub once a day whether there is a newer release. It only ever
+        /// says so: nothing is downloaded or installed.
+        public var checkForUpdates = true
+
         public init() {}
 
         public init(from decoder: Decoder) throws {
@@ -160,6 +164,7 @@ public struct Configuration: Codable, Equatable, Sendable {
             confirmBeforeClosingRunningSession =
                 container.orDefault(.confirmBeforeClosingRunningSession, true)
             shellIntegration = container.orDefault(.shellIntegration, false)
+            checkForUpdates = container.orDefault(.checkForUpdates, true)
             notifyAfterSeconds = container.orDefault(.notifyAfterSeconds,
                                                      Behaviour.defaultNotifyAfterSeconds)
         }

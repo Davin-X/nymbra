@@ -16,6 +16,7 @@ func configurationSuite(_ h: Harness) {
             "closing a session that is still running is confirmed by default")
     h.equal(defaults.behaviour.shellIntegration, false,
             "shell integration is off until it is asked for")
+    h.equal(defaults.behaviour.checkForUpdates, true, "the daily update check is on until turned off")
     h.equal(defaults.behaviour.notifyAfterSeconds, 10,
             "a finished command is announced once it has taken ten seconds")
     h.equal(defaults.colours.preset, .dark, "the default preset is dark")

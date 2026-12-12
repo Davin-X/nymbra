@@ -33,6 +33,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     let scrollbackField = NSTextField()
     let confirmToggle = NSButton(checkboxWithTitle: "Confirm before closing", target: nil, action: nil)
     let shellIntegrationToggle = NSButton(checkboxWithTitle: "Shell integration", target: nil, action: nil)
+    let updateCheckToggle = NSButton(checkboxWithTitle: "Check for updates daily", target: nil, action: nil)
     let shellPopup = NSPopUpButton()
     let shellPathField = NSTextField()
     let shellNote = NSTextField(labelWithString: "")

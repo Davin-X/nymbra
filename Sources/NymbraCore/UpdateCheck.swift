@@ -5,6 +5,14 @@ import Foundation
 /// Kept apart from the window that shows the answer, so "0.10.0 is newer than
 /// 0.9.0" is a property of this file rather than of a click.
 public enum UpdateCheck {
+    /// Whether a day has passed since the last check. A last check in the
+    /// future means the clock moved back, and counts as due.
+    public static func isDue(lastChecked: Date?, now: Date) -> Bool {
+        guard let lastChecked else { return true }
+        let elapsed = now.timeIntervalSince(lastChecked)
+        return elapsed < 0 || elapsed >= 86_400
+    }
+
     /// The numbers a version is made of: `v0.2.0` and `0.2.0-test` both give
     /// `[0, 2, 0]`. A component that is not a number ends the version, which is
     /// why a suffix such as `-beta.1` does not change which release it is.

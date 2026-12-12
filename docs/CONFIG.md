@@ -81,6 +81,7 @@ An unknown name or a value that is not `#rrggbb` is dropped with a warning.
 | `confirmBeforeClosingRunningSession` | boolean | `true` | |
 | `shellIntegration` | boolean | `false` | `OSC 133` marks; zsh only, and only for shells started afterwards |
 | `notifyAfterSeconds` | number | `10` | Announce a finished command that took at least this long; `0` never |
+| `checkForUpdates` | boolean | `true` | Asks GitHub for the newest release once every 24 hours; nothing is downloaded |
 
 ### Shell integration
 
@@ -168,7 +169,8 @@ Command names: `copy`, `paste`, `selectAll`, `clearBuffer`, `settings`,
     "scrollbackLines": 10000,
     "confirmBeforeClosingRunningSession": true,
     "shellIntegration": false,
-    "notifyAfterSeconds": 10
+    "notifyAfterSeconds": 10,
+    "checkForUpdates": true
   },
   "keyboard": {
     "overrides": {}

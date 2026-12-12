@@ -39,6 +39,7 @@ extension SettingsWindowController {
         confirmToggle.state = configuration.behaviour.confirmBeforeClosingRunningSession ? .on : .off
 
         shellIntegrationToggle.state = configuration.behaviour.shellIntegration ? .on : .off
+        updateCheckToggle.state = configuration.behaviour.checkForUpdates ? .on : .off
 
         scrollbackField.integerValue = configuration.behaviour.scrollbackLines
 
@@ -222,6 +223,12 @@ extension SettingsWindowController {
     @objc func shellIntegrationChanged(_ sender: NSButton) {
         var updated = configuration
         updated.behaviour.shellIntegration = sender.state == .on
+        apply(updated)
+    }
+
+    @objc func updateCheckChanged(_ sender: NSButton) {
+        var updated = configuration
+        updated.behaviour.checkForUpdates = sender.state == .on
         apply(updated)
     }
 
