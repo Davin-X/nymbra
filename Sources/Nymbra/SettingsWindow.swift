@@ -62,7 +62,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 700, height: 600),
-            styleMask: [.titled, .closable, .miniaturizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
@@ -75,6 +75,9 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 
         makeTabs()
         window.contentViewController = tabs
+        // Sized here, not by a preferredContentSize on the pages: that would lock the window.
+        window.setContentSize(NSSize(width: 700, height: 600))
+        window.contentMinSize = NSSize(width: 700, height: 600)
         // Named after the selected tab; assigning a content view controller does not do this by itself.
         window.bind(.title, to: tabs, withKeyPath: "title", options: nil)
         reload(from: configuration)
@@ -94,8 +97,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             let page = NSViewController()
             page.title = title
             page.view = scrollable(pane)
-            // A scroll view has no fitting size of its own to give the window.
-            page.preferredContentSize = NSSize(width: 700, height: 600)
+            if title == "Appearance" { page.view = pinned(previewHeader(), above: page.view) }
             let item = NSTabViewItem(viewController: page)
             item.image = NSImage(systemSymbolName: Self.pageIcon(title), accessibilityDescription: nil)
             tabs.addTabViewItem(item)
@@ -153,6 +155,23 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             pane.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
         ])
         return scroll
+    }
+
+    func pinned(_ header: NSView, above body: NSView) -> NSView {
+        let view = NSView()
+        body.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(header)
+        view.addSubview(body)
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: view.topAnchor),
+            header.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            body.topAnchor.constraint(equalTo: header.bottomAnchor),
+            body.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            body.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            body.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        return view
     }
 
     func paneStack() -> NSStackView {

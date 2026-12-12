@@ -97,10 +97,10 @@ Each palette has its own hues, not a recolour of one table, and the window chrom
 ### Settings
 
 <p align="center">
-  <img src="docs/screenshots/settings.jpg" alt="The Appearance page of Nymbra Settings: a live terminal preview, the font family and size, and the start of the prompt style gallery" width="640">
+  <img src="docs/screenshots/settings.jpg" alt="The Appearance tab of Nymbra Settings: a live terminal preview, the font family and size, and the start of the prompt style gallery" width="640">
 </p>
 
-Changes apply to open terminals as you make them. **Reset** shows what will change before it changes anything.
+Changes apply to open terminals as you make them. **Reset all…** on Advanced shows what will change before it changes anything.
 
 <sub>The screenshots show a demo project made for them. Nothing in them comes from a real account.</sub>
 

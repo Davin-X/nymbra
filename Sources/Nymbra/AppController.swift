@@ -173,14 +173,17 @@ final class AppController: NSObject {
         activeWindow?.split(.stacked)
     }
 
+    /// Settings is not a terminal: without this, a close command falls through to the one behind it.
+    private func closedKeySettings() -> Bool {
+        guard let settings = settingsController?.window, settings.isKeyWindow else { return false }
+        settings.performClose(nil)
+        return true
+    }
+
     /// ⌘W. The pane the keyboard is in; the tab when that is its only pane; the
     /// window when that is its only tab. "Close the thing I am typing into".
     @objc func closePane(_ sender: Any?) {
-        // Settings is not a terminal: without this the command falls through to the pane under it.
-        if let settings = settingsController?.window, settings.isKeyWindow {
-            settings.performClose(nil)
-            return
-        }
+        if closedKeySettings() { return }
         guard let window = activeWindow else { return }
         // Count first: `closeFocusedPane()` is also false when the person says Cancel.
         if window.layout.count > 1 {
@@ -277,6 +280,7 @@ final class AppController: NSObject {
     }
 
     @objc func closeTab(_ sender: Any?) {
+        if closedKeySettings() { return }
         guard let window = activeWindow else { return }
         window.closeFocusedTab()
     }

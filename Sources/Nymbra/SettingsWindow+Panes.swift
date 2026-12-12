@@ -8,8 +8,11 @@ import NymbraInput
 extension SettingsWindowController {
     // MARK: - Panes
 
-    func appearancePane() -> NSView {
+    /// The live preview, kept outside the scroll view so it stays in sight while
+    /// a prompt or palette is picked further down.
+    func previewHeader() -> NSView {
         let pane = paneStack()
+        pane.edgeInsets.bottom = 4
 
         // Live preview section with card
         pane.addArrangedSubview(sectionHeading("Live preview", description: "Uses the same palette and font as your terminal"))
@@ -64,6 +67,11 @@ extension SettingsWindowController {
 
         pane.addArrangedSubview(previewCard)
         previewCard.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
+        return pane
+    }
+
+    func appearancePane() -> NSView {
+        let pane = paneStack()
 
         // Font section
         pane.addArrangedSubview(sectionHeading("Font"))
