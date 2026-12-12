@@ -194,13 +194,17 @@ func runPaletteTest(configuration: Configuration) -> Bool {
     NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: palette.window)
     let leaves = !palette.isShowing
 
-    // A long history line is cut only to fit the row, and keeps both ends.
-    let long = "git log " + String(repeating: "x", count: 300) + " --oneline"
-    let timeline = CommandTimeline(records: [CommandRecord(command: long, status: 0, seconds: 1,
-                                                           directory: nil, finishedAt: Date())])
-    let history = CommandHistoryController(timeline: timeline, configuration: configuration) { _ in }
-    let row = history.visibleRows.first ?? ""
-    let trimmed = row.hasPrefix("git log xxxxxxxxxxxx") && row.contains("x --oneline  —") && row.count > 50
+    // A long history line is cut only to fit the row, and keeps both ends. Both a very long
+    // line and one only a little too wide.
+    let trimmed = [300, 80].allSatisfy { count in
+        let long = "git log " + String(repeating: "x", count: count) + " --oneline"
+        let timeline = CommandTimeline(records: [CommandRecord(command: long, status: 0, seconds: 1,
+                                                               directory: nil, finishedAt: Date())])
+        let history = CommandHistoryController(timeline: timeline, configuration: configuration) { _ in }
+        let row = history.visibleRows.first ?? ""
+        return row.hasPrefix("git log xxxxxxxxxxxx") && row.contains("x --oneline  —")
+            && row.contains("…") && row.count > 50
+    }
 
     let deep = CommandTimeline(records: [CommandRecord(
         command: "ls", status: 0, seconds: 1,

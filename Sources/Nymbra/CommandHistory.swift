@@ -54,8 +54,7 @@ final class CommandHistoryController: CommandPaletteController {
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
         func fits(_ text: String) -> Bool { (text + tail).size(withAttributes: [.font: font]).width <= 460 }
         if line.count <= 120, fits(line) { return line }
-        var keep = min(line.count / 2, 60)
-        guard keep * 2 + 1 < line.count else { return line }
+        var keep = min((line.count - 2) / 2, 60)  // two ends plus "…" stay shorter than the line
         while keep > 8, !fits("\(line.prefix(keep))…\(line.suffix(keep))") { keep -= 1 }
         return "\(line.prefix(keep))…\(line.suffix(keep))"
     }
