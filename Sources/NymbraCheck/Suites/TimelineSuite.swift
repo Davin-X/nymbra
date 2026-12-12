@@ -74,6 +74,18 @@ func timelineSuite(_ h: Harness) {
     defer { try? fileManager.removeItem(at: root) }
     let url = root.appendingPathComponent("timeline.json")
 
+    // MARK: Typing a record again
+
+    h.equal(CommandTimeline.insertable("ls -l\n", bracketed: false), "ls -l",
+            "a trailing line break is dropped, so nothing runs")
+    h.equal(CommandTimeline.insertable("a\u{1B}[201~\rb\u{3}", bracketed: true), "a[201~b",
+            "control characters are dropped")
+    h.equal(CommandTimeline.insertable("one\ntwo", bracketed: true), "one\ntwo",
+            "bracketed paste keeps the lines")
+    h.equal(CommandTimeline.insertable("one\ntwo", bracketed: false), nil,
+            "without it a second line would run the first")
+    h.equal(CommandTimeline.insertable("\n", bracketed: true), nil, "nothing left to type")
+
     let saved = CommandTimeline(limit: 2, url: url)
     saved.append(CommandRecord(command: "first", status: 0, seconds: 1,
                                directory: "/one", finishedAt: t0))

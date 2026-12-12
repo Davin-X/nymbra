@@ -16,6 +16,7 @@ final class AppController: NSObject {
     private var windows: [TerminalWindow] = []
     private var settingsController: SettingsWindowController?
     private var commandPaletteController: CommandPaletteController?
+    private(set) var commandHistoryController: CommandHistoryController?
     private var pendingSave: DispatchWorkItem?
 
     /// What the notification system talks to when a finished command has been
@@ -220,6 +221,7 @@ final class AppController: NSObject {
         self.configuration = configuration
         for window in windows { window.apply(configuration) }
         commandPaletteController?.reload(configuration: configuration)
+        commandHistoryController?.reload(configuration: configuration)
         if shortcutsChanged {
             AppMenu.install(controller: self, configuration: configuration)
         }
@@ -305,6 +307,18 @@ final class AppController: NSObject {
         palette.show(over: activeWindow?.window)
     }
 
+    @objc func showCommandHistory(_ sender: Any?) {
+        let history = commandHistoryController ?? CommandHistoryController(
+            timeline: timeline, configuration: configuration
+        ) { [weak self] command in
+            self?.activeWindow?.focusedView?.insertCommand(command)
+        }
+        commandHistoryController = history
+        // Every opening starts at the newest command, with what ran since the last one.
+        history.updateQuery("")
+        history.show(over: activeWindow?.window)
+    }
+
     private func performPaletteCommand(_ command: Command) {
         switch command {
         case .newWindow:
@@ -343,6 +357,8 @@ final class AppController: NSObject {
             findPrevious(nil)
         case .commandPalette:
             break
+        case .commandHistory:
+            showCommandHistory(nil)
         case .settings:
             showSettings(nil)
         case .increaseFontSize:

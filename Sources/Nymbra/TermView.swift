@@ -1081,6 +1081,16 @@ final class TermView: NSView {
         onInput?(screen.pasteBytes(text))
     }
 
+    /// Type a line from the command history at the prompt, without running it.
+    func insertCommand(_ command: String) {
+        guard let text = CommandTimeline.insertable(command, bracketed: screen.bracketedPaste) else {
+            NSSound.beep()
+            return
+        }
+        returnToLiveScreen()
+        onInput?(screen.pasteBytes(text))
+    }
+
     func selectEverything() {
         guard scrollOffset == 0 else {
             // Selecting while scrolled back would select history the user cannot

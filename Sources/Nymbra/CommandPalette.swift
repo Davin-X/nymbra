@@ -3,16 +3,31 @@ import NymbraCore
 import NymbraInput
 
 /// A searchable list of the commands Nymbra can perform.
-final class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
+///
+/// The command history is the same panel over different rows: it overrides
+/// `rows(matching:)` and `activate(_:)`.
+class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
     private let commands: [Command]
     private let onSelect: (Command) -> Void
     private let searchField = NSTextField()
-    private let results = NSStackView()
+    private let results = PaneStackView()
     private let hint = NSTextField(labelWithString: "")
     private var configuration: Configuration
     private var visibleCommands: [Command] = []
+    private var visibleRowData: [Row] = []
     private var selectedIndex = 0
     private weak var parentWindow: NSWindow?
+
+    struct Row {
+        let title: String
+        let tooltip: String
+    }
+
+    var panelTitle: String { "Command Palette" }
+    var searchPlaceholder: String { "Search commands…" }
+    var keyHint: String { "↑ ↓ to navigate  ·  Return to run  ·  Esc to close" }
+    var emptyTitle: String { "No matching commands" }
+    var emptyHint: String { "Try another command name" }
 
     init(commands: [Command], configuration: Configuration, onSelect: @escaping (Command) -> Void) {
         self.commands = commands
@@ -25,7 +40,6 @@ final class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
             backing: .buffered,
             defer: false
         )
-        panel.title = "Command Palette"
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.isFloatingPanel = true
@@ -33,6 +47,7 @@ final class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
         panel.isReleasedWhenClosed = false
         panel.level = .floating
         super.init(window: panel)
+        panel.title = panelTitle
 
         buildContent(in: panel)
         reload(configuration: configuration)
@@ -41,7 +56,7 @@ final class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     private func buildContent(in panel: NSPanel) {
-        searchField.placeholderString = "Search commands…"
+        searchField.placeholderString = searchPlaceholder
         searchField.font = .systemFont(ofSize: 16)
         searchField.focusRingType = .default
         searchField.delegate = self
@@ -59,7 +74,7 @@ final class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
         scroll.borderType = .noBorder
         scroll.translatesAutoresizingMaskIntoConstraints = false
 
-        hint.stringValue = "↑ ↓ to navigate  ·  Return to run  ·  Esc to close"
+        hint.stringValue = keyHint
         hint.font = .systemFont(ofSize: 11)
         hint.textColor = .secondaryLabelColor
 
@@ -145,31 +160,44 @@ final class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
         }
     }
 
-    private func renderResults(matching query: String) {
-        for view in results.arrangedSubviews {
-            results.removeArrangedSubview(view)
-            view.removeFromSuperview()
-        }
-
+    /// The rows a query leaves, in draw order.
+    func rows(matching query: String) -> [Row] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         visibleCommands = commands.filter { command in
             needle.isEmpty
                 || command.title.localizedCaseInsensitiveContains(needle)
                 || command.explanation.localizedCaseInsensitiveContains(needle)
         }
-        selectedIndex = min(selectedIndex, max(visibleCommands.count - 1, 0))
+        return visibleCommands.map { Row(title: rowTitle(for: $0), tooltip: $0.explanation) }
+    }
 
-        guard !visibleCommands.isEmpty else {
-            let empty = NSTextField(labelWithString: "No matching commands")
+    /// Run the row at `index` of the last `rows(matching:)`.
+    func activate(_ index: Int) {
+        guard visibleCommands.indices.contains(index) else { return }
+        onSelect(visibleCommands[index])
+    }
+
+    private func renderResults(matching query: String) {
+        for view in results.arrangedSubviews {
+            results.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+
+        visibleRowData = rows(matching: query)
+        selectedIndex = min(selectedIndex, max(visibleRowData.count - 1, 0))
+
+        guard !visibleRowData.isEmpty else {
+            let empty = NSTextField(wrappingLabelWithString: emptyTitle)
             empty.textColor = .secondaryLabelColor
             results.addArrangedSubview(empty)
-            hint.stringValue = "Try another command name"
+            empty.widthAnchor.constraint(equalTo: results.widthAnchor).isActive = true
+            hint.stringValue = emptyHint
             return
         }
 
-        hint.stringValue = "↑ ↓ to navigate  ·  Return to run  ·  Esc to close"
-        for command in visibleCommands {
-            let button = commandButton(command)
+        hint.stringValue = keyHint
+        for (index, row) in visibleRowData.enumerated() {
+            let button = rowButton(row, index: index)
             results.addArrangedSubview(button)
             // A row spans the list, so its highlight is a full-width bar and the
             // whole row is a click target. The constraint is made *here*, after
@@ -189,27 +217,27 @@ final class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
         return "\(command.title)\(shortcut)"
     }
 
-    private func commandButton(_ command: Command) -> NSButton {
-        let button = NSButton(title: rowTitle(for: command), target: self,
-                              action: #selector(commandClicked(_:)))
-        button.identifier = NSUserInterfaceItemIdentifier(command.rawValue)
+    private func rowButton(_ row: Row, index: Int) -> NSButton {
+        let button = NSButton(title: row.title, target: self, action: #selector(rowClicked(_:)))
+        button.tag = index
         button.alignment = .left
         button.bezelStyle = .rounded
         button.setButtonType(.momentaryPushIn)
-        button.toolTip = command.explanation
+        button.toolTip = row.tooltip
+        button.lineBreakMode = .byTruncatingTail
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         button.translatesAutoresizingMaskIntoConstraints = false
         button.heightAnchor.constraint(equalToConstant: 34).isActive = true
         return button
     }
 
-    @objc private func commandClicked(_ sender: NSButton) {
-        guard let raw = sender.identifier?.rawValue, let command = Command(rawValue: raw) else { return }
-        choose(command)
+    @objc private func rowClicked(_ sender: NSButton) {
+        choose(sender.tag)
     }
 
     private func moveSelection(by offset: Int) {
-        guard !visibleCommands.isEmpty else { return }
-        selectedIndex = (selectedIndex + offset + visibleCommands.count) % visibleCommands.count
+        guard !visibleRowData.isEmpty else { return }
+        selectedIndex = (selectedIndex + offset + visibleRowData.count) % visibleRowData.count
         updateSelection()
     }
 
@@ -223,13 +251,13 @@ final class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
     }
 
     private func chooseSelection() {
-        guard visibleCommands.indices.contains(selectedIndex) else { return }
-        choose(visibleCommands[selectedIndex])
+        guard visibleRowData.indices.contains(selectedIndex) else { return }
+        choose(selectedIndex)
     }
 
-    private func choose(_ command: Command) {
+    private func choose(_ index: Int) {
         dismiss()
-        onSelect(command)
+        activate(index)
     }
 
     private func dismiss() {
@@ -245,7 +273,7 @@ final class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
     // that does not move, is visible rather than merely invisible.
 
     /// The rows on screen, with their shortcut labels, in draw order.
-    var visibleRows: [String] { visibleCommands.map(rowTitle(for:)) }
+    var visibleRows: [String] { visibleRowData.map(\.title) }
 
     /// What Return would run.
     var selectedCommand: Command? {

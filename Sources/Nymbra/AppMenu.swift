@@ -142,6 +142,8 @@ enum AppMenu {
         menu.addItem(.separator())
         menu.addItem(command(.commandPalette, #selector(AppController.showCommandPalette(_:)),
                              target: controller, configuration: configuration))
+        menu.addItem(command(.commandHistory, #selector(AppController.showCommandHistory(_:)),
+                             target: controller, configuration: configuration))
         menu.addItem(.separator())
         menu.addItem(command(.increaseFontSize, #selector(AppController.increaseFontSize(_:)),
                              target: controller, configuration: configuration))

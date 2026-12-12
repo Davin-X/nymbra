@@ -92,6 +92,28 @@ func runTimelineTest() -> Bool { // swiftlint:disable:this function_body_length
     let saved = CommandTimeline.load(from: CommandTimeline.defaultURL)
     let persisted = saved.records.count == 3 && saved.records.map(\.command) == records.map(\.command)
 
+    // The viewer: opened from the menu action, driven with the keys a person
+    // sends. Return types the line at the prompt and must not run it.
+    controller.showCommandHistory(nil)
+    let history = controller.commandHistoryController
+    func press(_ keyCode: UInt16, _ characters: String) {
+        NSApp.sendEvent(keyEvent(keyCode, characters, windowNumber: history?.window?.windowNumber ?? 0))
+    }
+    let rows = history?.visibleRows ?? []
+    let listed = rows.count == 3 && rows.first?.hasPrefix("sleep 0.3") == true
+        && rows.contains { $0.hasPrefix("false") && $0.contains("exit 1") }
+    press(3, "false")
+    let filtered = history?.visibleRows.count == 1
+    press(36, "\r")
+    func promptLine() -> String { terminal.screen.rowText(terminal.screen.cursor.row) }
+    pump(until: { promptLine().hasSuffix("false") }, within: 10)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+    let inserted = history?.isShowing == false && promptLine().hasSuffix("false")
+        && controller.timeline.records.count == 3
+    controller.showCommandHistory(nil)
+    press(53, "\u{1B}")
+    let viewer = listed && filtered && inserted && history?.isShowing == false
+
     print("timeline-test\trecords=\(flag(recorded)) "
         + "lines=\(flag(lines)) "
         + "status=\(flag(statuses)) "
@@ -100,12 +122,16 @@ func runTimelineTest() -> Bool { // swiftlint:disable:this function_body_length
         + "order=\(flag(newestFirst)) "
         + "search=\(flag(searched)) "
         + "filter=\(flag(failed && succeeded)) "
-        + "saved=\(flag(persisted))")
+        + "saved=\(flag(persisted)) "
+        + "viewer=\(flag(viewer))")
+    if !viewer {
+        print("timeline-test\trows=\(rows) filtered=\(filtered) prompt=\(promptLine())")
+    }
     if !recorded {
         print("timeline-test\tsaw=\(records.map { "\($0.command) [\($0.status.map(String.init) ?? "?"), \($0.directory ?? "?")]" })")
     }
 
     for pane in window.panes.values { pane.terminal.terminate() }
     return recorded && lines && statuses && duration && directory && newestFirst
-        && searched && failed && succeeded && persisted
+        && searched && failed && succeeded && persisted && viewer
 }

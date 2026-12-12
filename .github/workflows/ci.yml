@@ -292,7 +292,7 @@ jobs:
           proof --location-test "tab=1 window=1 path=1 idle=1 program=1 busy=1 back=1 newTabHere=1"
           proof --input-test "composing=1 drawn=1 atCursor=1 committed=1 cleared=1 letter=1 control=1 arrow=1 enter=1 held=1 released=1 focusClick=1 shiftSelect=1 follows=1 trackpad=1 hover=1"
           proof --mouse-test "mouse-test.ok"
-          proof --timeline-test "records=1 lines=1 status=1 duration=1 directory=1 order=1 search=1 filter=1 saved=1"
+          proof --timeline-test "records=1 lines=1 status=1 duration=1 directory=1 order=1 search=1 filter=1 saved=1 viewer=1"
 
       - name: Docs present
         run: |

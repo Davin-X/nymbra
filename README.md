@@ -178,7 +178,7 @@ Everything lives in one hand-editable file:
 
 Loading never fails. A missing file means the defaults, a broken one means the defaults plus a warning, and keys from a newer version are ignored, so a terminal never refuses to start because of its own settings. Set `$NYMBRA_CONFIG` to use a different file. [docs/CONFIG.md](docs/CONFIG.md) lists every key.
 
-**Shell integration** (`"behaviour": { "shellIntegration": true }`, off by default, zsh for now) lets the shell report where each prompt and command starts and how it ended. That powers finished-command notifications and the attention list. Like the prompt gallery, it works through a generated `ZDOTDIR` that loads your own startup files first. Nymbra never edits your dotfiles, and turning it off leaves nothing behind.
+**Shell integration** (`"behaviour": { "shellIntegration": true }`, off by default, zsh for now) lets the shell report where each prompt and command starts and how it ended. That powers finished-command notifications, the attention list and **Command History** (⌘⇧H), which searches what you ran and types a chosen line again without running it. Like the prompt gallery, it works through a generated `ZDOTDIR` that loads your own startup files first. Nymbra never edits your dotfiles, and turning it off leaves nothing behind.
 
 ## Privacy
 
@@ -257,7 +257,7 @@ The full picture, including the threading model and invariants, is in [docs/ARCH
 | M1 | VT emulation, keyboard, scrollback, tabs and splits | ✅ done |
 | M2 | Settings, palettes, select and copy | ✅ done |
 | M3 | Search, reflow, mouse, input methods, synchronized output | ✅ done · Metal renderer next |
-| M4 | Shell integration, notifications, folder-aware titles | 🔨 zsh done · commands recorded · timeline viewer, bash and fish next |
+| M4 | Shell integration, notifications, folder-aware titles | 🔨 zsh done · command history (⌘⇧H) · bash and fish next |
 | M5 | Sessions that outlive the window | planned |
 | M6 | Signed, notarized release and updater | 🔨 bundle and icon done · signing next |
 
