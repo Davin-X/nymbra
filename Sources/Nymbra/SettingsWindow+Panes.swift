@@ -482,6 +482,19 @@ extension SettingsWindowController {
         pane.addArrangedSubview(confirmRow)
         confirmRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
 
+        shellIntegrationToggle.target = self
+        shellIntegrationToggle.action = #selector(shellIntegrationChanged(_:))
+        shellIntegrationToggle.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            shellIntegrationToggle.widthAnchor.constraint(equalToConstant: 31),
+            shellIntegrationToggle.heightAnchor.constraint(equalToConstant: 18),
+        ])
+        let integrationRow = inlineRow(title: "Shell integration",
+                                       help: "Command History and notifications. New tabs only (zsh).",
+                                       control: shellIntegrationToggle)
+        pane.addArrangedSubview(integrationRow)
+        integrationRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
+
         return pane
     }
 

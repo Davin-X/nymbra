@@ -36,6 +36,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     let blinkToggle = ToggleSwitch()
     let scrollbackField = NSTextField()
     let confirmToggle = ToggleSwitch()
+    let shellIntegrationToggle = ToggleSwitch()
     let shellPopup = NSPopUpButton()
     let shellPathField = NSTextField()
     let shellNote = NSTextField(labelWithString: "")

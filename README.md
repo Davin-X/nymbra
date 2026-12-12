@@ -178,7 +178,7 @@ Everything lives in one hand-editable file:
 
 Loading never fails. A missing file means the defaults, a broken one means the defaults plus a warning, and keys from a newer version are ignored, so a terminal never refuses to start because of its own settings. Set `$NYMBRA_CONFIG` to use a different file. [docs/CONFIG.md](docs/CONFIG.md) lists every key.
 
-**Shell integration** (`"behaviour": { "shellIntegration": true }`, off by default, zsh for now) lets the shell report where each prompt and command starts and how it ended. That powers finished-command notifications, the attention list and **Command History** (⌘⇧H), which searches what you ran and types a chosen line again without running it. Like the prompt gallery, it works through a generated `ZDOTDIR` that loads your own startup files first. Nymbra never edits your dotfiles, and turning it off leaves nothing behind.
+**Shell integration** (**Settings → Behavior**, or `"behaviour": { "shellIntegration": true }`; off by default, zsh for now) lets the shell report where each prompt and command starts and how it ended. That powers finished-command notifications, the attention list and **Command History** (⌘⇧H), which searches what you ran and types a chosen line again without running it. Like the prompt gallery, it works through a generated `ZDOTDIR` that loads your own startup files first. Nymbra never edits your dotfiles, and turning it off leaves nothing behind.
 
 ## Privacy
 
@@ -266,7 +266,7 @@ Full plan and acceptance criteria: [docs/ROADMAP.md](docs/ROADMAP.md). What chan
 ## Troubleshooting
 
 - **macOS blocks the app.** See [Gatekeeper](#macos-gatekeeper-unsigned-build).
-- **Tab names show the shell, not the folder.** Set `"shellIntegration": true` under `behaviour` in the settings file and open a new tab, or make sure your shell reports `OSC 7`.
+- **Tab names show the shell, not the folder.** Turn on **Shell integration** in **Settings → Behavior** and open a new tab, or make sure your shell reports `OSC 7`.
 - **A prompt style or shell integration change did nothing.** Shell integration applies to shells started afterwards. So does a prompt style in a zsh tab that was opened with both turned off. Open a new tab.
 - **`make` fails with a missing compiler.** Install the Command Line Tools with `xcode-select --install` and try again.
 - **Still stuck?** Open an [issue](https://github.com/Davin-X/nymbra/issues) with your macOS version and what you ran.
