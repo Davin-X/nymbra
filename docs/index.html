@@ -17,18 +17,21 @@
 <style>
   /* Colours follow the app's own Dark and Light palettes. */
   :root {
-    --bg: #f6f7fb; --panel: #ffffff; --ink: #141827; --muted: #4d5470;
-    --line: #dce0ec; --accent: #3144bd; --on-accent: #ffffff;
-    --glow: rgba(49, 68, 189, 0.16);
+    color-scheme: light dark;
+    --bg: light-dark(#f6f7fb, #0a0d17); --panel: light-dark(#ffffff, #121726);
+    --ink: light-dark(#141827, #e8ebf7); --muted: light-dark(#4d5470, #a6adc6);
+    --line: light-dark(#dce0ec, #252c44); --accent: light-dark(#3144bd, #9db0ff);
+    --on-accent: light-dark(#ffffff, #0a0d17);
+    --glow: light-dark(rgba(49, 68, 189, 0.16), rgba(110, 135, 255, 0.24));
     --mono: ui-monospace, "SF Mono", Menlo, monospace;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0a0d17; --panel: #121726; --ink: #e8ebf7; --muted: #a6adc6;
-      --line: #252c44; --accent: #9db0ff; --on-accent: #0a0d17;
-      --glow: rgba(110, 135, 255, 0.24);
-    }
-  }
+  :root[data-theme=light] { color-scheme:light }
+  :root[data-theme=dark] { color-scheme:dark }
+  #theme { border:0; background:none; color:inherit; font:inherit; font-size:1.2rem; cursor:pointer; padding:0 .3rem }
+  #theme svg { display:block }
+  #theme .sun, :root[data-theme=dark] #theme .moon { display:none }
+  :root[data-theme=dark] #theme .sun { display:block }
+  @media (prefers-color-scheme:dark) { :root:not([data-theme=light]) #theme .sun { display:block } :root:not([data-theme=light]) #theme .moon { display:none } }
 
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; scroll-padding-top: 80px; }
@@ -141,7 +144,7 @@
     .row { grid-template-columns: 1fr; }
     .list { grid-template-columns: 1fr 1fr; }
     header nav { display: none; }
-    header .btn.small { margin-left: auto; }
+    header #theme { margin-left: auto; }
   }
   @media (max-width: 600px) {
     .list { grid-template-columns: 1fr; }
@@ -166,6 +169,7 @@
       <a href="#faq">Questions</a>
       <a href="https://github.com/Davin-X/nymbra">GitHub</a>
     </nav>
+    <button id="theme" type="button" aria-label="Switch light or dark theme"><svg class="moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg><svg class="sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg></button>
     <a class="btn small" href="https://github.com/Davin-X/nymbra/releases/latest/download/Nymbra.dmg">Download</a>
   </div>
 </header>
@@ -343,6 +347,23 @@
     }
     setTimeout(() => { copy.textContent = "Copy"; }, 2000);
   });
+</script>
+<script>
+(() => {
+  const root = document.documentElement, system = matchMedia('(prefers-color-scheme: dark)');
+  const darkShots = document.querySelectorAll('source[media="(prefers-color-scheme: dark)"]');
+  function apply(theme) {
+    if (theme !== 'light' && theme !== 'dark') return;
+    root.dataset.theme = theme;
+    darkShots.forEach(s => s.media = theme === 'dark' ? 'all' : 'not all');
+  }
+  try { apply(localStorage.getItem('app-theme')); } catch (e) {}
+  document.getElementById('theme').onclick = () => {
+    const next = (root.dataset.theme || (system.matches ? 'dark' : 'light')) === 'dark' ? 'light' : 'dark';
+    apply(next);
+    try { localStorage.setItem('app-theme', next); } catch (e) {}
+  };
+})();
 </script>
 </body>
 </html>
