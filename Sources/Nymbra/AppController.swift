@@ -541,14 +541,14 @@ final class AppController: NSObject {
 
     /// The newest release on GitHub, delivered on the main queue.
     private func fetchLatestRelease(_ done: @escaping (Release?, Error?) -> Void) {
-        guard let url = URL(string: "https://api.github.com/repos/Davin-X/nymbra/releases?per_page=1")
+        guard let url = URL(string: "https://api.github.com/repos/Davin-X/nymbra/releases/latest")
         else { return }
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 15
         updateSession.dataTask(with: request) { data, _, error in
-            let releases = data.flatMap { try? JSONDecoder().decode([Release].self, from: $0) }
-            DispatchQueue.main.async { done(releases?.first, error) }
+            let release = data.flatMap { try? JSONDecoder().decode(Release.self, from: $0) }
+            DispatchQueue.main.async { done(release, error) }
         }.resume()
     }
 

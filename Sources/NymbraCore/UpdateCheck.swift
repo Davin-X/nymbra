@@ -31,9 +31,10 @@ public enum UpdateCheck {
 
     /// Whether `tag` names a later version than `current`. Missing components
     /// count as zero, so `0.2` and `0.2.0` are the same release. A tag that
-    /// cannot be read as a version is never newer.
+    /// cannot be read as a version is never newer, and neither is one with a
+    /// suffix: the release workflow publishes `v0.4.0-test` like any other.
     public static func isNewer(_ tag: String, than current: String) -> Bool {
-        guard let offered = version(from: tag), let running = version(from: current) else {
+        guard !tag.contains("-"), let offered = version(from: tag), let running = version(from: current) else {
             return false
         }
         for index in 0..<max(offered.count, running.count) {
