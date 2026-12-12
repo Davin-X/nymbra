@@ -114,6 +114,43 @@ func runTimelineTest() -> Bool { // swiftlint:disable:this function_body_length
     press(53, "\u{1B}")
     let viewer = listed && filtered && inserted && history?.isShowing == false
 
+    // Focus needs a real app bundle and takes over the keyboard, so these two
+    // run only from `make focus-test`, not in `make check`.
+    var focused = true
+    if CommandLine.arguments.contains("--focus") {
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.windows.first { $0.isVisible && !($0 is NSPanel) }?.makeKeyAndOrderFront(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+
+        // Paste belongs to the search box while the panel is up, not to the shell.
+        terminal.send("\u{15}")
+        pump(until: { !promptLine().hasSuffix("false") }, within: 10)
+        let home = NSApp.keyWindow
+        let clipboard = NSPasteboard.general.string(forType: .string)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("sle", forType: .string)
+        controller.showCommandHistory(nil)
+        controller.paste(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        let pasted = history?.visibleRows.count == 1 && !promptLine().hasSuffix("sle")
+        NSPasteboard.general.clearContents()
+        if let clipboard { NSPasteboard.general.setString(clipboard, forType: .string) }
+        press(53, "\u{1B}")
+
+        // Reopened while the panel already has the keyboard: the line still goes
+        // to the window it was opened over, not to the newest one.
+        controller.newWindow(nil)
+        home?.makeKeyAndOrderFront(nil)
+        controller.showCommandHistory(nil)
+        controller.showCommandHistory(nil)
+        press(36, "\r")
+        pump(until: { promptLine().hasSuffix("sleep 0.3") }, within: 10)
+        let homed = promptLine().hasSuffix("sleep 0.3")
+        focused = pasted && homed
+        print("focus-test\tpaste=\(flag(pasted)) window=\(flag(homed))")
+    }
+
     print("timeline-test\trecords=\(flag(recorded)) "
         + "lines=\(flag(lines)) "
         + "status=\(flag(statuses)) "
@@ -133,5 +170,5 @@ func runTimelineTest() -> Bool { // swiftlint:disable:this function_body_length
 
     for pane in window.panes.values { pane.terminal.terminate() }
     return recorded && lines && statuses && duration && directory && newestFirst
-        && searched && failed && succeeded && persisted && viewer
+        && searched && failed && succeeded && persisted && viewer && focused
 }

@@ -12,7 +12,7 @@ class CommandPaletteController: NSWindowController, NSTextFieldDelegate {
     private let searchField = NSTextField()
     private let results = PaneStackView()
     private let hint = NSTextField(labelWithString: "")
-    private var configuration: Configuration
+    private(set) var configuration: Configuration
     private var visibleCommands: [Command] = []
     private var visibleRowData: [Row] = []
     private var selectedIndex = 0

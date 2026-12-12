@@ -141,8 +141,9 @@ final class AppController: NSObject {
 
     /// The window a command should act on: the key one, or the last one standing.
     private var activeWindow: TerminalWindow? {
-        if let key = NSApp.keyWindow, let match = windows.first(where: { $0.window === key }) {
-            return match
+        // A panel takes the keyboard but never becomes main: main is still the terminal under it.
+        for candidate in [NSApp.keyWindow, NSApp.mainWindow] {
+            if let match = windows.first(where: { $0.window === candidate && !$0.isClosed }) { return match }
         }
         return windows.last(where: { !$0.isClosed })
     }
@@ -368,15 +369,21 @@ final class AppController: NSObject {
         }
     }
 
+    /// The text field being typed in, which the Edit commands then belong to.
+    private var editedText: NSText? { NSApp.keyWindow?.firstResponder as? NSText }
+
     @objc func copy(_ sender: Any?) {
+        if let field = editedText { return field.copy(sender) }
         activeWindow?.focusedView?.copySelectionToPasteboard()
     }
 
     @objc func paste(_ sender: Any?) {
+        if let field = editedText { return field.paste(sender) }
         activeWindow?.focusedView?.pasteFromPasteboard()
     }
 
     @objc func selectAll(_ sender: Any?) {
+        if let field = editedText { return field.selectAll(sender) }
         activeWindow?.focusedView?.selectEverything()
     }
 

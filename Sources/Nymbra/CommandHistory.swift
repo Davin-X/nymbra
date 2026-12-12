@@ -20,19 +20,21 @@ final class CommandHistoryController: CommandPaletteController {
     override var searchPlaceholder: String { "Search commands and folders…" }
     override var keyHint: String { "↑ ↓ to navigate  ·  Return to insert  ·  Esc to close" }
     override var emptyTitle: String {
-        timeline.records.isEmpty
-            ? "No commands recorded yet. Set \"shellIntegration\": true under \"behaviour\" "
+        guard timeline.records.isEmpty else { return "No matching commands" }
+        return configuration.behaviour.shellIntegration
+            ? "No commands recorded yet. Commands run in a new zsh tab appear here."
+            : "No commands recorded yet. Set \"shellIntegration\": true under \"behaviour\" "
                 + "in the settings file, then open a new tab (zsh only)."
-            : "No matching commands"
     }
     override var emptyHint: String { "Esc to close" }
 
     override func rows(matching query: String) -> [Row] {
         // shortcut: a button per row is only quick for a short list; use an NSTableView to show more.
-        visibleRecords = Array(timeline.search(query).prefix(100))
+        visibleRecords = Array(timeline.search(query).prefix(30))
         return visibleRecords.map { record in
             let line = record.command.split(whereSeparator: \.isNewline).joined(separator: " ⏎ ")
-            let short = line.count > 40 ? line.prefix(39) + "…" : Substring(line)
+            // Cut in the middle: long commands often differ only at the end.
+            let short = line.count > 40 ? "\(line.prefix(19))…\(line.suffix(19))" : line
             var facts = [record.status.map { $0 == 0 ? "ok" : "exit \($0)" } ?? "no status",
                          record.seconds < 60 ? String(format: "%.1fs", record.seconds)
                              : "\(Int(record.seconds) / 60)m \(Int(record.seconds) % 60)s"]
