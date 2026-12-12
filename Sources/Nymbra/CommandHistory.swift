@@ -23,8 +23,8 @@ final class CommandHistoryController: CommandPaletteController {
         guard timeline.records.isEmpty else { return "No matching commands" }
         return configuration.behaviour.shellIntegration
             ? "No commands recorded yet. Commands run in a new zsh tab appear here."
-            : "No commands recorded yet. Set \"shellIntegration\": true under \"behaviour\" "
-                + "in the settings file, then open a new tab (zsh only)."
+            : "No commands recorded yet. Turn on Shell integration in Settings → Behavior, "
+                + "then open a new tab (zsh only)."
     }
     override var emptyHint: String { "Esc to close" }
 

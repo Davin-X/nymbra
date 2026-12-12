@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Command History…** (⌘⇧H, View menu and Command Palette) searches the
   commands your shell ran, with exit status, duration and folder. Return types
   the chosen line at the prompt without running it. It needs shell integration.
+- A **Shell integration** switch in Settings → Behavior (off by default, zsh
+  only, applies to new tabs), so it no longer takes a settings file edit.
 
 ### Changed
 
