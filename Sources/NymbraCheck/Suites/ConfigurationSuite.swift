@@ -134,13 +134,19 @@ func configurationSuite(_ h: Harness) {
 
     // MARK: Files that are wrong, and must still not stop the app
 
+    var unreadable = defaults
+    unreadable.behaviour.checkForUpdates = false
     withConfiguration("{not json") { result in
-        h.equal(result.configuration, defaults, "invalid JSON falls back to the defaults")
+        h.equal(result.configuration, unreadable, "invalid JSON falls back to the defaults, asking nobody")
         h.equal(result.warnings.count, 1, "invalid JSON is reported")
     }
 
+    withConfiguration(#"{"behaviour":{"checkForUpdates":"false"}}"#) { result in
+        h.equal(result.configuration.behaviour.checkForUpdates, false, "an unreadable off switch stays off")
+    }
+
     withConfiguration("[1, 2, 3]") { result in
-        h.equal(result.configuration, defaults, "a JSON array is not a configuration")
+        h.equal(result.configuration, unreadable, "a JSON array is not a configuration")
         h.equal(result.warnings.count, 1, "a JSON array is reported")
     }
 

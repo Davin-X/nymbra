@@ -497,7 +497,8 @@ final class AppController: NSObject {
 
     private func checkIfDue() {
         let stamped = (try? FileManager.default.attributesOfItem(atPath: updateStamp.path))?[.modificationDate]
-        guard UpdateCheck.isDue(lastChecked: lastUpdateCheck ?? stamped as? Date, now: Date())
+        guard UpdateCheck.isDue(enabled: automaticUpdates && configuration.behaviour.checkForUpdates,
+                                lastChecked: lastUpdateCheck ?? stamped as? Date, now: Date())
         else { return }
         // Stamped before asking, so a Mac that is offline also waits a day.
         lastUpdateCheck = Date()

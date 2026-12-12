@@ -205,12 +205,11 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         return field
     }
 
-    /// A hairline as wide as `view`'s content. Add it to `view` before it is used.
-    func separator(in view: NSView) -> NSBox {
+    /// A hairline. The caller sets its width.
+    func separator() -> NSBox {
         let line = NSBox()
         line.boxType = .separator
         line.translatesAutoresizingMaskIntoConstraints = false
-        line.widthAnchor.constraint(equalToConstant: 660).isActive = true
         return line
     }
 

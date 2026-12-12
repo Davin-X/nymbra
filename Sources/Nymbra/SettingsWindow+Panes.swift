@@ -161,7 +161,9 @@ extension SettingsWindowController {
         contrastLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         pane.addArrangedSubview(contrastLabel)
 
-        pane.addArrangedSubview(separator(in: pane))
+        let divider = separator()
+        pane.addArrangedSubview(divider)
+        divider.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
         pane.addArrangedSubview(formGrid([
             ("Settings file", NSButton(title: "Show in Finder", target: self,
                                        action: #selector(revealSettingsFile(_:)))),
@@ -439,9 +441,13 @@ extension SettingsWindowController {
 
             // Inside the row, so filtering hides the line with it.
             if !listStack.arrangedSubviews.isEmpty {
-                let line = separator(in: rowView)
+                let line = separator()
                 rowView.addSubview(line)
-                line.topAnchor.constraint(equalTo: rowView.topAnchor).isActive = true
+                NSLayoutConstraint.activate([
+                    line.topAnchor.constraint(equalTo: rowView.topAnchor),
+                    line.leadingAnchor.constraint(equalTo: rowView.leadingAnchor),
+                    line.trailingAnchor.constraint(equalTo: rowView.trailingAnchor),
+                ])
             }
 
             listStack.addArrangedSubview(rowView)

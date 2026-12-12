@@ -22,8 +22,9 @@ func updateSuite(_ h: Harness) {
 
     let now = Date(timeIntervalSince1970: 1_000_000)
     let hoursAgo = { (hours: Double) in now.addingTimeInterval(-hours * 3600) }
-    h.expect(UpdateCheck.isDue(lastChecked: nil, now: now), "never checked is due")
-    h.expect(!UpdateCheck.isDue(lastChecked: hoursAgo(23), now: now), "23 hours is too soon")
-    h.expect(UpdateCheck.isDue(lastChecked: hoursAgo(24), now: now), "a day later is due")
-    h.expect(UpdateCheck.isDue(lastChecked: hoursAgo(-1), now: now), "a clock that moved back is due")
+    h.expect(UpdateCheck.isDue(enabled: true, lastChecked: nil, now: now), "never checked is due")
+    h.expect(!UpdateCheck.isDue(enabled: true, lastChecked: hoursAgo(23), now: now), "23 hours is too soon")
+    h.expect(UpdateCheck.isDue(enabled: true, lastChecked: hoursAgo(24), now: now), "a day later is due")
+    h.expect(UpdateCheck.isDue(enabled: true, lastChecked: hoursAgo(-1), now: now), "a clock that moved back is due")
+    h.expect(!UpdateCheck.isDue(enabled: false, lastChecked: nil, now: now), "off is never due")
 }

@@ -34,7 +34,6 @@ final class PathBarView: NSView {
     private let shellLabel = NSTextField(labelWithString: "")
     private let hintButton = NSButton()
     private let updateButton = NSButton()
-    private var update: String?
     private let hairline = NSView()
 
     private var path: String?
@@ -77,6 +76,14 @@ final class PathBarView: NSView {
             label.translatesAutoresizingMaskIntoConstraints = false
             label.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
+
+        // In a narrow window the path gives way first, down to a readable width,
+        // then the running command. Both priorities stay below the window's own.
+        statusLabel.lineBreakMode = .byTruncatingTail
+        statusLabel.setContentCompressionResistancePriority(.init(480), for: .horizontal)
+        let pathFloor = pathButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 80)
+        pathFloor.priority = .init(490)
+        pathFloor.isActive = true
 
         hintButton.isBordered = false
         hintButton.refusesFirstResponder = true
@@ -157,7 +164,6 @@ final class PathBarView: NSView {
 
     /// Point at a newer release, or at nothing.
     func showUpdate(_ version: String?) {
-        update = version
         updateButton.isHidden = version == nil
         updateButton.toolTip = version.map { "Nymbra \($0) is available. Opens the download page." }
         updateButton.setAccessibilityLabel(updateButton.toolTip)
@@ -166,7 +172,7 @@ final class PathBarView: NSView {
 
     private func render() {
         guard let chrome else { return }
-        updateButton.attributedTitle = NSAttributedString(string: update == nil ? "" : "↓ Update available", attributes: [
+        updateButton.attributedTitle = NSAttributedString(string: updateButton.isHidden ? "" : "↓ Update", attributes: [
             .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: chrome.text])
         // The path as the concept writes it — `⌂ › ~/src/nymbra` — with the
         // folder you are in in full ink and the way there in secondary ink.

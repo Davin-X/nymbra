@@ -7,7 +7,8 @@ import Foundation
 public enum UpdateCheck {
     /// Whether a day has passed since the last check. A last check in the
     /// future means the clock moved back, and counts as due.
-    public static func isDue(lastChecked: Date?, now: Date) -> Bool {
+    public static func isDue(enabled: Bool, lastChecked: Date?, now: Date) -> Bool {
+        guard enabled else { return false }
         guard let lastChecked else { return true }
         let elapsed = now.timeIntervalSince(lastChecked)
         return elapsed < 0 || elapsed >= 86_400
