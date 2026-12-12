@@ -38,6 +38,8 @@ extension SettingsWindowController {
         blinkToggle.state = configuration.behaviour.cursorBlinks ? .on : .off
         confirmToggle.state = configuration.behaviour.confirmBeforeClosingRunningSession ? .on : .off
 
+        shellIntegrationToggle.state = configuration.behaviour.shellIntegration ? .on : .off
+
         scrollbackField.integerValue = configuration.behaviour.scrollbackLines
 
         promptApplyToggle.state = configuration.appearance.promptStyleApplied ? .on : .off
@@ -214,6 +216,12 @@ extension SettingsWindowController {
     @objc func confirmChanged(_ sender: NSButton) {
         var updated = configuration
         updated.behaviour.confirmBeforeClosingRunningSession = sender.state == .on
+        apply(updated)
+    }
+
+    @objc func shellIntegrationChanged(_ sender: NSButton) {
+        var updated = configuration
+        updated.behaviour.shellIntegration = sender.state == .on
         apply(updated)
     }
 

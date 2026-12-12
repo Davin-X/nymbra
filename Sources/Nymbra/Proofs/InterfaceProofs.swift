@@ -22,7 +22,8 @@ import NymbraInput
 /// which sees every key the application gets — and a monitor that outlives its
 /// window swallows Escape for the whole application, in the terminal included.
 func runSettingsTest(configuration: Configuration) -> Bool {
-    let controller = SettingsWindowController(configuration: configuration) { _ in }
+    var saved = configuration
+    let controller = SettingsWindowController(configuration: configuration) { saved = $0 }
     print("pages\t" + controller.pageTitles.joined(separator: ","))
     print("appearance\t" + controller.appearanceSummary)
     print("presets\t" + controller.presetTitles.joined(separator: ","))
@@ -34,6 +35,13 @@ func runSettingsTest(configuration: Configuration) -> Bool {
     // holding the presets the window claims to offer.
     let galleryFilled = controller.presetTitles.count == Configuration.Colours.Preset.allCases.count
     let shortcutsListed = controller.shortcutBindings.count == Command.bindings().count
+
+    // The switch has to show the configuration and write it back.
+    let integration = controller.shellIntegrationToggle
+    let shown = (integration.state == .on) == configuration.behaviour.shellIntegration
+    integration.performClick(nil)
+    let integrationSwitched = shown
+        && saved.behaviour.shellIntegration != configuration.behaviour.shellIntegration
 
     controller.beginRecording(.newTab)
     let recording = controller.isRecordingShortcut
@@ -102,13 +110,14 @@ func runSettingsTest(configuration: Configuration) -> Bool {
     let ok = galleryFilled && shortcutsListed && recording && unmodifiedRefused
         && conflictRefused && accepted && recordingAgain && released
         && promptGalleryComplete && promptRecorded && promptDistinct && promptPreviewed && promptShapes
-        && promptAppliedAfterChoice
+        && promptAppliedAfterChoice && integrationSwitched
     print("settings-test\tgallery=\(controller.presetTitles.count) shortcuts=\(controller.shortcutBindings.count) "
           + "recording=\(flag(recording && recordingAgain)) unmodified=\(flag(unmodifiedRefused)) "
           + "conflict=\(flag(conflictRefused)) accepted=\(flag(accepted)) "
           + "promptStyles=\(promptStyles.count) promptRecorded=\(flag(promptRecorded)) "
           + "promptDistinct=\(flag(promptDistinct)) promptPreviewed=\(flag(promptPreviewed)) "
           + "promptShapes=\(flag(promptShapes)) promptApplied=\(flag(promptAppliedAfterChoice)) "
+          + "shellIntegration=\(flag(integrationSwitched)) "
           + "released=\(flag(released)) ok=\(flag(ok))")
     return ok
 }
