@@ -496,7 +496,7 @@ extension SettingsWindowController {
     // merely invisible.
 
     /// The settings pages in their navigation order.
-    var pageTitles: [String] { pageOrder }
+    var pageTitles: [String] { tabs.tabViewItems.map(\.label) }
 
     /// Every command and the shortcut the window is showing for it.
     var shortcutBindings: [(command: String, shortcut: String)] {

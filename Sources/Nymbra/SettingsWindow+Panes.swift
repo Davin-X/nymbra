@@ -4,12 +4,15 @@ import Foundation
 import NymbraCore
 import NymbraInput
 
-// The settings window's panes: one builder per page of the sidebar.
+// The settings window's panes: one builder per tab of the window.
 extension SettingsWindowController {
     // MARK: - Panes
 
-    func appearancePane() -> NSView {
+    /// The live preview, kept outside the scroll view so it stays in sight while
+    /// a prompt or palette is picked further down.
+    func previewHeader() -> NSView {
         let pane = paneStack()
+        pane.edgeInsets.bottom = 4
 
         // Live preview section with card
         pane.addArrangedSubview(sectionHeading("Live preview", description: "Uses the same palette and font as your terminal"))
@@ -61,9 +64,19 @@ extension SettingsWindowController {
         // Preview content - use the existing PreviewView but embedded
         preview.translatesAutoresizingMaskIntoConstraints = false
         previewStack.addArrangedSubview(preview)
+        // Pinned above the settings, so a large font must not push them off the window:
+        // past this height the preview shows its top lines only.
+        preview.heightAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
+        preview.wantsLayer = true
+        preview.layer?.masksToBounds = true
 
         pane.addArrangedSubview(previewCard)
         previewCard.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
+        return pane
+    }
+
+    func appearancePane() -> NSView {
+        let pane = paneStack()
 
         // Font section
         pane.addArrangedSubview(sectionHeading("Font"))
@@ -716,21 +729,5 @@ extension SettingsWindowController {
         statusRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -20).isActive = true
 
         return pane
-    }
-
-    func resetButton() -> NSButton {
-        NSButton(title: "Reset All Settings\u{2026}", target: self, action: #selector(resetAll(_:)))
-    }
-
-    func revealButton() -> NSButton {
-        NSButton(title: "Show file ↗", target: self, action: #selector(revealSettingsFile(_:)))
-    }
-
-    func doneButton() -> NSButton {
-        NSButton(title: "Done", target: self, action: #selector(done(_:)))
-    }
-
-    @objc func done(_ sender: NSButton) {
-        window?.close()
     }
 }

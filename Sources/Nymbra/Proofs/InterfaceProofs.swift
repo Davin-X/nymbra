@@ -36,6 +36,27 @@ func runSettingsTest(configuration: Configuration) -> Bool {
     let galleryFilled = controller.presetTitles.count == Configuration.Colours.Preset.allCases.count
     let shortcutsListed = controller.shortcutBindings.count == Command.bindings().count
 
+    // The window is named after the tab it is showing.
+    var titled = controller.window?.title == controller.pageTitles.first
+    // "Customize colours" jumps to another tab, and the name follows it.
+    controller.selectAdvancedPage(NSButton())
+    titled = titled && controller.window?.title == "Advanced"
+
+    // The largest font must still leave room for the settings under the preview.
+    controller.selectPage("Appearance")
+    controller.setFontSize(72)
+    controller.window?.layoutIfNeeded()
+    let roomLeft = controller.preview.frame.height > 0 && controller.preview.frame.height <= 220
+
+    // A size the user gives the window survives a change of tab.
+    controller.window?.setContentSize(NSSize(width: 760, height: 620))
+    controller.selectPage("Keyboard")
+    controller.window?.layoutIfNeeded()
+    let resizes = controller.window?.contentLayoutRect.width == 760
+
+    // The preview must not scroll away while a prompt or palette is picked.
+    let previewPinned = controller.preview.superview != nil && controller.preview.enclosingScrollView == nil
+
     // The switch has to show the configuration and write it back.
     let integration = controller.shellIntegrationToggle
     let shown = (integration.state == .on) == configuration.behaviour.shellIntegration
@@ -110,7 +131,7 @@ func runSettingsTest(configuration: Configuration) -> Bool {
     let ok = galleryFilled && shortcutsListed && recording && unmodifiedRefused
         && conflictRefused && accepted && recordingAgain && released
         && promptGalleryComplete && promptRecorded && promptDistinct && promptPreviewed && promptShapes
-        && promptAppliedAfterChoice && integrationSwitched
+        && promptAppliedAfterChoice && integrationSwitched && titled && previewPinned && resizes && roomLeft
     print("settings-test\tgallery=\(controller.presetTitles.count) shortcuts=\(controller.shortcutBindings.count) "
           + "recording=\(flag(recording && recordingAgain)) unmodified=\(flag(unmodifiedRefused)) "
           + "conflict=\(flag(conflictRefused)) accepted=\(flag(accepted)) "
@@ -118,7 +139,7 @@ func runSettingsTest(configuration: Configuration) -> Bool {
           + "promptDistinct=\(flag(promptDistinct)) promptPreviewed=\(flag(promptPreviewed)) "
           + "promptShapes=\(flag(promptShapes)) promptApplied=\(flag(promptAppliedAfterChoice)) "
           + "shellIntegration=\(flag(integrationSwitched)) "
-          + "released=\(flag(released)) ok=\(flag(ok))")
+          + "titled=\(flag(titled)) pinned=\(flag(previewPinned)) resizes=\(flag(resizes)) roomLeft=\(flag(roomLeft)) released=\(flag(released)) ok=\(flag(ok))")
     return ok
 }
 

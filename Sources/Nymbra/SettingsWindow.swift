@@ -17,12 +17,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     let onChange: (Configuration) -> Void
 
     let pageOrder = ["Appearance", "Keyboard", "Shell", "Behavior", "Advanced"]
-    var pageViews: [String: NSView] = [:]
-    var pageButtons: [String: NSButton] = [:]
+    let tabs = NSTabViewController()
     var keyboardRows: [Command: NSView] = [:]
-    let pageHost = NSView()
-    let pageHeading = NSTextField(labelWithString: "Appearance")
-    let pageSubtitle = NSTextField(labelWithString: "Make your terminal comfortable to read.")
     let preview = PreviewView()
     let fontPopup = NSPopUpButton()
     let fontSizeField = NSTextField()
@@ -65,36 +61,25 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         self.onChange = onChange
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 660),
+            contentRect: NSRect(x: 0, y: 0, width: 700, height: 600),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
-        window.title = "Nymbra Settings"
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
+        window.toolbarStyle = .preference
         // The panel is painted dark, so system text and controls must be dark-style in light mode too.
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(red: 0.094, green: 0.106, blue: 0.141, alpha: 1.0)  // #181b24
-        window.minSize = NSSize(width: 880, height: 620)
         super.init(window: window)
         window.delegate = self
 
-        let content = makeContent()
-        window.contentView = content
-        // The content view must take its size from the window, not from the
-        // intrinsic size of the controls inside it. Without a definite width, an
-        // equality chain through the header (leading + intrinsic + trailing)
-        // lets Auto Layout collapse the window's content to a narrow "strip".
-        if let guide = window.contentLayoutGuide as? NSLayoutGuide {
-            content.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                content.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
-                content.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
-                content.topAnchor.constraint(equalTo: guide.topAnchor),
-                content.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
-            ])
-        }
+        makeTabs()
+        window.contentViewController = tabs
+        // Sized here, not by a preferredContentSize on the pages: that would lock the window.
+        window.setContentSize(NSSize(width: 700, height: 600))
+        window.contentMinSize = NSSize(width: 700, height: 600)
+        // Named after the selected tab; assigning a content view controller does not do this by itself.
+        window.bind(.title, to: tabs, withKeyPath: "title", options: nil)
         reload(from: configuration)
         window.center()
     }
@@ -103,285 +88,20 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 
     // MARK: - Layout
 
-    func makeContent() -> NSView {
-        let panes: [(String, NSView)] = [
-            ("Appearance", scrollable(appearancePane())),
-            ("Keyboard", scrollable(keyboardPane())),
-            ("Shell", scrollable(shellPane())),
-            ("Behavior", scrollable(behaviourPane())),
-            ("Advanced", scrollable(advancedPane())),
-        ]
-        pageViews = Dictionary(uniqueKeysWithValues: panes)
-
-        // Sidebar: brand + navigation + bottom (version + settings file link)
-        let brandMark = NSView()
-        brandMark.wantsLayer = true
-        brandMark.layer?.cornerRadius = 9
-        brandMark.layer?.backgroundColor = NSColor(red: 0.106, green: 0.137, blue: 0.220, alpha: 1.0).cgColor  // #1b2338
-        brandMark.layer?.borderWidth = 1
-        brandMark.layer?.borderColor = NSColor(red: 0.169, green: 0.227, blue: 0.361, alpha: 1.0).cgColor  // #2b3a5c
-        brandMark.layer?.shadowColor = NSColor.black.withAlphaComponent(0.025).cgColor
-        brandMark.layer?.shadowOffset = CGSize(width: 0, height: 4)
-        brandMark.layer?.shadowRadius = 14
-        brandMark.layer?.shadowOpacity = 1
-        brandMark.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            brandMark.widthAnchor.constraint(equalToConstant: 29),
-            brandMark.heightAnchor.constraint(equalToConstant: 29),
-        ])
-        // Brand mark SVG: path m6 7 5 5-5 5 + rect at (14, 15.3) 4.5x2.3
-        let brandMarkLayer = CAShapeLayer()
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: 6, y: 7))
-        path.addLine(to: CGPoint(x: 11, y: 12))
-        path.addLine(to: CGPoint(x: 6, y: 17))
-        brandMarkLayer.path = path
-        brandMarkLayer.strokeColor = NSColor(red: 0.431, green: 0.549, blue: 0.941, alpha: 1.0).cgColor  // #6e8cf0
-        brandMarkLayer.lineWidth = 2.6
-        brandMarkLayer.lineCap = .round
-        brandMarkLayer.lineJoin = .round
-        brandMarkLayer.fillColor = nil
-        brandMarkLayer.frame = CGRect(x: 0, y: 0, width: 24, height: 24)
-        brandMarkLayer.position = CGPoint(x: 14.5, y: 14.5)
-        let rectLayer = CAShapeLayer()
-        let rectPath = CGMutablePath()
-        rectPath.addRoundedRect(in: CGRect(x: 14, y: 15.3, width: 4.5, height: 2.3), cornerWidth: 0.5, cornerHeight: 0.5)
-        rectLayer.path = rectPath
-        rectLayer.fillColor = NSColor(red: 0.851, green: 0.902, blue: 1.0, alpha: 1.0).cgColor  // #d9e6ff
-        rectLayer.strokeColor = nil
-        rectLayer.frame = CGRect(x: 0, y: 0, width: 24, height: 24)
-        rectLayer.position = CGPoint(x: 14.5, y: 14.5)
-        let svgContainer = CALayer()
-        svgContainer.frame = CGRect(x: 0, y: 0, width: 29, height: 29)
-        svgContainer.addSublayer(brandMarkLayer)
-        svgContainer.addSublayer(rectLayer)
-        brandMark.layer?.addSublayer(svgContainer)
-
-        let brandName = NSTextField(labelWithString: "Nymbra")
-        brandName.font = .systemFont(ofSize: 15, weight: .semibold)
-        let brandCaption = NSTextField(labelWithString: "Settings")
-        brandCaption.font = .systemFont(ofSize: 14)
-        brandCaption.textColor = NSColor(red: 0.639, green: 0.671, blue: 0.741, alpha: 1.0)  // #a3abbd
-        let brandStack = NSStackView(views: [brandName, brandCaption])
-        brandStack.orientation = .vertical
-        brandStack.alignment = .leading
-        brandStack.spacing = 1
-        let brandRow = NSStackView(views: [brandMark, brandStack])
-        brandRow.orientation = .horizontal
-        brandRow.alignment = .centerY
-        brandRow.spacing = 10
-
-        let navLabel = sectionLabel("PREFERENCES")
-        navLabel.font = .systemFont(ofSize: 14, weight: .semibold)
-        let spacedTitle = NSAttributedString(string: "PREFERENCES", attributes: [
-            .font: NSFont.systemFont(ofSize: 14, weight: .semibold),
-            .foregroundColor: NSColor(red: 0.596, green: 0.627, blue: 0.706, alpha: 1.0),  // #98a0b4
-            .kern: 1.1,
-        ])
-        navLabel.attributedStringValue = spacedTitle
-
-        let navigation = NSStackView()
-        navigation.orientation = .vertical
-        navigation.alignment = .leading
-        navigation.spacing = 3
-        let navIcons = ["Appearance": "◐", "Keyboard": "⌘", "Shell": "›_", "Behavior": "◷", "Advanced": "⚙"]
-        for title in pageOrder {
-            let button = NavButton(icon: navIcons[title] ?? "", title: title,
-                                   target: self, action: #selector(pageSelected(_:)))
-            button.identifier = NSUserInterfaceItemIdentifier(title)
-            button.widthAnchor.constraint(equalToConstant: 180).isActive = true
-            pageButtons[title] = button
-            navigation.addArrangedSubview(button)
+    /// One toolbar tab per page. The panes are all built here, so every control
+    /// exists as soon as the window does, shown or not.
+    func makeTabs() {
+        let panes = [appearancePane(), keyboardPane(), shellPane(), behaviourPane(), advancedPane()]
+        tabs.tabStyle = .toolbar
+        for (title, pane) in zip(pageOrder, panes) {
+            let page = NSViewController()
+            page.title = title
+            page.view = scrollable(pane)
+            if title == "Appearance" { page.view = pinned(previewHeader(), above: page.view) }
+            let item = NSTabViewItem(viewController: page)
+            item.image = NSImage(systemSymbolName: Self.pageIcon(title), accessibilityDescription: nil)
+            tabs.addTabViewItem(item)
         }
-
-        // Sidebar bottom: version + settings file link
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-        let versionLabel = NSTextField(labelWithString: "Nymbra · \(version ?? "development")")
-        versionLabel.font = .systemFont(ofSize: 14)
-        versionLabel.textColor = NSColor(red: 0.612, green: 0.643, blue: 0.714, alpha: 1.0)  // #9ca4b6
-        let settingsFileButton = NSButton(title: "Show settings file ↗", target: self, action: #selector(revealSettingsFile(_:)))
-        settingsFileButton.bezelStyle = .inline
-        settingsFileButton.isBordered = false
-        settingsFileButton.contentTintColor = NSColor(red: 0.761, green: 0.788, blue: 0.855, alpha: 1.0)  // #c2c9da
-        settingsFileButton.font = .systemFont(ofSize: 14)
-        settingsFileButton.alignment = .left
-        let sidebarBottom = NSStackView(views: [versionLabel, settingsFileButton])
-        sidebarBottom.orientation = .vertical
-        sidebarBottom.alignment = .leading
-        sidebarBottom.spacing = 4
-        sidebarBottom.translatesAutoresizingMaskIntoConstraints = false
-        // Add top border to sidebarBottom
-        let sidebarBottomBorder = NSBox()
-        sidebarBottomBorder.boxType = .separator
-        sidebarBottomBorder.translatesAutoresizingMaskIntoConstraints = false
-        sidebarBottom.addSubview(sidebarBottomBorder, positioned: .below, relativeTo: nil)
-        NSLayoutConstraint.activate([
-            sidebarBottomBorder.leadingAnchor.constraint(equalTo: sidebarBottom.leadingAnchor),
-            sidebarBottomBorder.trailingAnchor.constraint(equalTo: sidebarBottom.trailingAnchor),
-            sidebarBottomBorder.topAnchor.constraint(equalTo: sidebarBottom.topAnchor),
-            sidebarBottomBorder.heightAnchor.constraint(equalToConstant: 1),
-        ])
-
-        let sidebarSpacer = NSView()
-        sidebarSpacer.translatesAutoresizingMaskIntoConstraints = false
-        sidebarSpacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .vertical)
-        let sidebar = NSStackView(views: [brandRow, navLabel, navigation, sidebarSpacer, sidebarBottom])
-        sidebar.orientation = .vertical
-        sidebar.alignment = .leading
-        sidebar.distribution = .fill
-        sidebar.spacing = 0
-        sidebar.setCustomSpacing(22, after: brandRow)
-        sidebar.setCustomSpacing(6, after: navLabel)
-        sidebar.setCustomSpacing(0, after: navigation)
-        sidebar.setCustomSpacing(0, after: sidebarSpacer)
-        sidebar.edgeInsets = NSEdgeInsets(top: 20, left: 12, bottom: 12, right: 12)
-        sidebar.translatesAutoresizingMaskIntoConstraints = false
-        sidebar.wantsLayer = true
-        sidebar.layer?.backgroundColor = NSColor(red: 0.082, green: 0.094, blue: 0.125, alpha: 1.0).cgColor  // #151820
-        sidebarBottom.widthAnchor.constraint(equalToConstant: 180).isActive = true
-        // Right border on sidebar
-        let sidebarRightBorder = NSBox()
-        sidebarRightBorder.boxType = .separator
-        sidebarRightBorder.translatesAutoresizingMaskIntoConstraints = false
-        sidebar.addSubview(sidebarRightBorder, positioned: .below, relativeTo: nil)
-        NSLayoutConstraint.activate([
-            sidebarRightBorder.topAnchor.constraint(equalTo: sidebar.topAnchor),
-            sidebarRightBorder.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor),
-            sidebarRightBorder.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
-            sidebarRightBorder.widthAnchor.constraint(equalToConstant: 1),
-        ])
-        sidebarRightBorder.boxType = .separator
-
-        pageHost.translatesAutoresizingMaskIntoConstraints = false
-        for title in pageOrder {
-            guard let view = pageViews[title] else { continue }
-            pageHost.addSubview(view)
-            view.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                view.leadingAnchor.constraint(equalTo: pageHost.leadingAnchor),
-                view.trailingAnchor.constraint(equalTo: pageHost.trailingAnchor),
-                view.topAnchor.constraint(equalTo: pageHost.topAnchor),
-                view.bottomAnchor.constraint(equalTo: pageHost.bottomAnchor),
-            ])
-            view.isHidden = true
-        }
-
-        pageHeading.font = .systemFont(ofSize: 20, weight: .semibold)
-        pageHeading.attributedStringValue = NSAttributedString(
-            string: "Appearance",
-            attributes: [.kern: -0.38]
-        )
-        pageSubtitle.font = .systemFont(ofSize: 14)
-        pageSubtitle.textColor = NSColor(red: 0.573, green: 0.600, blue: 0.667, alpha: 1.0)  // #9299aa
-        let heading = NSStackView(views: [pageHeading, pageSubtitle])
-        heading.orientation = .vertical
-        heading.alignment = .leading
-        heading.spacing = 4
-        heading.translatesAutoresizingMaskIntoConstraints = false
-
-        // Settings head close button (×)
-        let settingsCloseButton = CloseButton(title: "×", target: self, action: #selector(done(_:)))
-        settingsCloseButton.bezelStyle = .inline
-        settingsCloseButton.isBordered = false
-        settingsCloseButton.font = .systemFont(ofSize: 17, weight: .medium)
-        settingsCloseButton.contentTintColor = NSColor(red: 0.682, green: 0.706, blue: 0.761, alpha: 1.0)  // #aeb4c2
-        settingsCloseButton.toolTip = "Close settings"
-        settingsCloseButton.translatesAutoresizingMaskIntoConstraints = false
-        settingsCloseButton.widthAnchor.constraint(equalToConstant: 28).isActive = true
-        settingsCloseButton.heightAnchor.constraint(equalToConstant: 28).isActive = true
-
-        let headingWithClose = NSStackView(views: [heading, settingsCloseButton])
-        headingWithClose.orientation = .horizontal
-        headingWithClose.distribution = .fill
-        headingWithClose.spacing = 8
-        headingWithClose.translatesAutoresizingMaskIntoConstraints = false
-
-        // Footer: save status + Reset + Done (primary)
-        let saveStatus = NSTextField(labelWithString: "● Changes apply immediately")
-        saveStatus.font = .systemFont(ofSize: 14)
-        saveStatus.textColor = NSColor(red: 0.471, green: 0.859, blue: 0.631, alpha: 1.0)  // #78dba2 (--green)
-        let footerSpacer = NSView()
-        footerSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        
-        let resetFooterButton = FooterButton(title: "Reset…", target: self, action: #selector(resetAll(_:)), isPrimary: false)
-        resetFooterButton.configureTitle("Reset…",
-                                         font: .systemFont(ofSize: 14, weight: .medium),
-                                         color: NSColor(red: 0.796, green: 0.816, blue: 0.863, alpha: 1.0))  // #cbd0dc
-        resetFooterButton.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            resetFooterButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 74),
-            resetFooterButton.heightAnchor.constraint(equalToConstant: 30),
-        ])
-
-        let doneButton = FooterButton(title: "Done", target: self, action: #selector(done(_:)), isPrimary: true)
-        doneButton.configureTitle("Done",
-                                  font: .systemFont(ofSize: 14, weight: .semibold),
-                                  color: NSColor(red: 0.090, green: 0.078, blue: 0.141, alpha: 1.0))  // #171424
-        doneButton.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            doneButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 66),
-            doneButton.heightAnchor.constraint(equalToConstant: 30),
-        ])
-
-        let footer = NSStackView(views: [saveStatus, footerSpacer, resetFooterButton, doneButton])
-        footer.orientation = .horizontal
-        footer.alignment = .centerY
-        footer.distribution = .fill
-        footer.spacing = 9
-        footer.translatesAutoresizingMaskIntoConstraints = false
-
-        // A hairline above the footer, so the action row reads as a separate
-        // surface from the scrolling page above it.
-        let footerBorder = NSBox()
-        footerBorder.boxType = .separator
-        footerBorder.translatesAutoresizingMaskIntoConstraints = false
-
-        let main = NSView()
-        main.wantsLayer = true
-        main.layer?.backgroundColor = NSColor(red: 0.094, green: 0.106, blue: 0.141, alpha: 1.0).cgColor  // #181b24
-        main.addSubview(headingWithClose)
-        main.addSubview(pageHost)
-        main.addSubview(footerBorder)
-        main.addSubview(footer)
-        main.translatesAutoresizingMaskIntoConstraints = false
-
-        let root = NSView()
-        root.wantsLayer = true
-        root.layer?.backgroundColor = NSColor(red: 0.094, green: 0.106, blue: 0.141, alpha: 1.0).cgColor  // #181b24
-        root.addSubview(sidebar)
-        root.addSubview(main)
-        NSLayoutConstraint.activate([
-            sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            sidebar.topAnchor.constraint(equalTo: root.topAnchor),
-            sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            sidebar.widthAnchor.constraint(equalToConstant: 204),
-            main.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
-            main.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            main.topAnchor.constraint(equalTo: root.topAnchor),
-            main.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            headingWithClose.leadingAnchor.constraint(equalTo: main.leadingAnchor, constant: 28),
-            headingWithClose.trailingAnchor.constraint(equalTo: main.trailingAnchor, constant: -28),
-            headingWithClose.topAnchor.constraint(equalTo: main.topAnchor, constant: 25),
-            pageHost.leadingAnchor.constraint(equalTo: main.leadingAnchor),
-            pageHost.trailingAnchor.constraint(equalTo: main.trailingAnchor),
-            pageHost.topAnchor.constraint(equalTo: headingWithClose.bottomAnchor, constant: 17),
-            pageHost.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -8),
-            footer.leadingAnchor.constraint(equalTo: main.leadingAnchor, constant: 28),
-            footer.trailingAnchor.constraint(equalTo: main.trailingAnchor, constant: -28),
-            footer.bottomAnchor.constraint(equalTo: main.bottomAnchor, constant: -11),
-            footer.heightAnchor.constraint(equalToConstant: 32),
-            footerBorder.leadingAnchor.constraint(equalTo: main.leadingAnchor),
-            footerBorder.trailingAnchor.constraint(equalTo: main.trailingAnchor),
-            footerBorder.bottomAnchor.constraint(equalTo: footer.topAnchor),
-            footerBorder.heightAnchor.constraint(equalToConstant: 1),
-        ])
-        selectPage("Appearance")
-        return root
-    }
-
-    @objc func pageSelected(_ sender: NSButton) {
-        guard let title = sender.identifier?.rawValue else { return }
-        selectPage(title)
     }
 
     func controlTextDidChange(_ notification: Notification) {
@@ -399,30 +119,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     }
 
     func selectPage(_ title: String) {
-        for (name, view) in pageViews {
-            view.isHidden = name != title
-        }
-        for (name, button) in pageButtons {
-            let isActive = name == title
-            if let navButton = button as? NavButton {
-                navButton.setActive(isActive)
-            } else {
-                button.contentTintColor = isActive ? nymbraAccent : .secondaryLabelColor
-            }
-        }
-        pageHeading.stringValue = title
-        pageSubtitle.stringValue = Self.pageDescription(title)
-    }
-
-    static func pageDescription(_ title: String) -> String {
-        switch title {
-        case "Appearance": return "Make your terminal comfortable to read."
-        case "Keyboard": return "Find commands and record shortcuts that work for you."
-        case "Shell": return "Choose the shell used for new terminal sessions."
-        case "Behavior": return "Tune your cursor, scrollback, and close warnings."
-        case "Advanced": return "Fine-tune colours and manage your configuration."
-        default: return ""
-        }
+        tabs.selectedTabViewItemIndex = pageOrder.firstIndex(of: title) ?? 0
     }
 
     static func pageIcon(_ title: String) -> String {
@@ -446,7 +143,6 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         scroll.borderType = .noBorder
         scroll.drawsBackground = false
         scroll.documentView = pane
-        scroll.translatesAutoresizingMaskIntoConstraints = false
         // The pane stack is flipped, so it is laid out from the top down. It keeps
         // its own (intrinsic) height and simply scrolls when that is taller than
         // the clip view; it is deliberately *not* stretched to the clip view's
@@ -461,6 +157,23 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         return scroll
     }
 
+    func pinned(_ header: NSView, above body: NSView) -> NSView {
+        let view = NSView()
+        body.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(header)
+        view.addSubview(body)
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: view.topAnchor),
+            header.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            body.topAnchor.constraint(equalTo: header.bottomAnchor),
+            body.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            body.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            body.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        return view
+    }
+
     func paneStack() -> NSStackView {
         let stack = PaneStackView()
         stack.orientation = .vertical
@@ -470,50 +183,6 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
         stack.translatesAutoresizingMaskIntoConstraints = false
         return stack
-    }
-
-    func row(_ text: String, _ control: NSView, hint: String? = nil) -> NSStackView {
-        let title = NSTextField(labelWithString: text)
-        title.font = .systemFont(ofSize: 14, weight: .medium)
-        let labelStack = NSStackView(views: [title])
-        labelStack.orientation = .vertical
-        labelStack.alignment = .leading
-        labelStack.spacing = 3
-        labelStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        if let hint {
-            let detail = NSTextField(labelWithString: hint)
-            detail.textColor = .secondaryLabelColor
-            detail.font = .systemFont(ofSize: 14)
-            detail.lineBreakMode = .byWordWrapping
-            detail.maximumNumberOfLines = 2
-            detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            labelStack.addArrangedSubview(detail)
-        }
-
-        let stack = NSStackView(views: [labelStack, control])
-        stack.orientation = .horizontal
-        stack.spacing = 16
-        stack.alignment = .centerY
-        stack.distribution = .fill
-        control.setContentHuggingPriority(.required, for: .horizontal)
-        control.setContentCompressionResistancePriority(.required, for: .horizontal)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        return stack
-    }
-
-    @discardableResult
-    func addRow(_ title: String, control: NSView, hint: String? = nil,
-                        to pane: NSStackView) -> NSStackView {
-        let rowView = row(title, control, hint: hint)
-        pane.addArrangedSubview(rowView)
-        rowView.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
-        return rowView
-    }
-
-    func sectionLabel(_ text: String) -> NSTextField {
-        let field = NSTextField(labelWithString: text)
-        field.font = .boldSystemFont(ofSize: 14)
-        return field
     }
 
     func caption(_ text: String) -> NSTextField {
