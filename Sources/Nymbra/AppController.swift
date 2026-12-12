@@ -176,6 +176,11 @@ final class AppController: NSObject {
     /// ⌘W. The pane the keyboard is in; the tab when that is its only pane; the
     /// window when that is its only tab. "Close the thing I am typing into".
     @objc func closePane(_ sender: Any?) {
+        // Settings is not a terminal: without this the command falls through to the pane under it.
+        if let settings = settingsController?.window, settings.isKeyWindow {
+            settings.performClose(nil)
+            return
+        }
         guard let window = activeWindow else { return }
         // Count first: `closeFocusedPane()` is also false when the person says Cancel.
         if window.layout.count > 1 {

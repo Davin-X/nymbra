@@ -36,6 +36,12 @@ func runSettingsTest(configuration: Configuration) -> Bool {
     let galleryFilled = controller.presetTitles.count == Configuration.Colours.Preset.allCases.count
     let shortcutsListed = controller.shortcutBindings.count == Command.bindings().count
 
+    // The window is named after the tab it is showing.
+    var titled = controller.window?.title == controller.pageTitles.first
+    // "Customize colours" jumps to another tab, and the name follows it.
+    controller.selectAdvancedPage(NSButton())
+    titled = titled && controller.window?.title == "Advanced"
+
     // The switch has to show the configuration and write it back.
     let integration = controller.shellIntegrationToggle
     let shown = (integration.state == .on) == configuration.behaviour.shellIntegration
@@ -110,7 +116,7 @@ func runSettingsTest(configuration: Configuration) -> Bool {
     let ok = galleryFilled && shortcutsListed && recording && unmodifiedRefused
         && conflictRefused && accepted && recordingAgain && released
         && promptGalleryComplete && promptRecorded && promptDistinct && promptPreviewed && promptShapes
-        && promptAppliedAfterChoice && integrationSwitched
+        && promptAppliedAfterChoice && integrationSwitched && titled
     print("settings-test\tgallery=\(controller.presetTitles.count) shortcuts=\(controller.shortcutBindings.count) "
           + "recording=\(flag(recording && recordingAgain)) unmodified=\(flag(unmodifiedRefused)) "
           + "conflict=\(flag(conflictRefused)) accepted=\(flag(accepted)) "
@@ -118,7 +124,7 @@ func runSettingsTest(configuration: Configuration) -> Bool {
           + "promptDistinct=\(flag(promptDistinct)) promptPreviewed=\(flag(promptPreviewed)) "
           + "promptShapes=\(flag(promptShapes)) promptApplied=\(flag(promptAppliedAfterChoice)) "
           + "shellIntegration=\(flag(integrationSwitched)) "
-          + "released=\(flag(released)) ok=\(flag(ok))")
+          + "titled=\(flag(titled)) released=\(flag(released)) ok=\(flag(ok))")
     return ok
 }
 

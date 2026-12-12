@@ -4,7 +4,7 @@ import Foundation
 import NymbraCore
 import NymbraInput
 
-// The settings window's panes: one builder per page of the sidebar.
+// The settings window's panes: one builder per tab of the window.
 extension SettingsWindowController {
     // MARK: - Panes
 
@@ -716,21 +716,5 @@ extension SettingsWindowController {
         statusRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -20).isActive = true
 
         return pane
-    }
-
-    func resetButton() -> NSButton {
-        NSButton(title: "Reset All Settings\u{2026}", target: self, action: #selector(resetAll(_:)))
-    }
-
-    func revealButton() -> NSButton {
-        NSButton(title: "Show file ↗", target: self, action: #selector(revealSettingsFile(_:)))
-    }
-
-    func doneButton() -> NSButton {
-        NSButton(title: "Done", target: self, action: #selector(done(_:)))
-    }
-
-    @objc func done(_ sender: NSButton) {
-        window?.close()
     }
 }

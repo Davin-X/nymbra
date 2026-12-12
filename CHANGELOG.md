@@ -19,9 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - ⌘K clears the screen as well as the scrollback, keeping the current line, or
   the whole prompt when shell integration marks it.
+- Settings uses the standard macOS toolbar tabs in place of its own sidebar,
+  header and footer. Close it with the red button or ⌘W; "Reset all" and "Show
+  settings file" are on the Advanced tab.
 
 ### Fixed
 
+- ⌘W with Settings in front closes Settings, not the terminal pane behind it.
 - The Command Palette and Command History show the selected row clearly, close
   when another window takes the keyboard, and are only as tall as their list.
   History shortens a long command only as far as the row needs.

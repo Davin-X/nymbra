@@ -181,13 +181,10 @@ twice.
   Keyboard, Shell, Behaviour and Advanced; the live preview draws with the same
   `Theme` and palette the terminal does. Changes apply to the open terminal as
   they are made; saving is debounced.
-- The window is a real split view, not a strip: a fixed-width navigation sidebar
-  beside a scrolling detail pane. The content view is pinned to the window's
-  content layout guide, so it takes its width from the window rather than from the
-  widest control inside it — without that, Auto Layout collapsed the whole window
-  to its fitting width. Each pane is a flipped stack, so its content packs against
-  the top and a tall window shows empty space at the bottom instead of spreading
-  the rows apart.
+- One toolbar tab per page (`NSTabViewController`), the standard macOS settings
+  form. Every pane has the same size and scrolls when it is taller than the
+  window; each is a flipped stack, so its content packs against the top. The
+  window is closed with its red button or ⌘W.
 - `Palette` in the UI-free core: eight presets, per-colour overrides, WCAG
   contrast arithmetic and the xterm 256-colour table. Only the `CGColor`
   conversion lives in the app (`Theme`).
