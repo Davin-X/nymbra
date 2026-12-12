@@ -64,6 +64,11 @@ extension SettingsWindowController {
         // Preview content - use the existing PreviewView but embedded
         preview.translatesAutoresizingMaskIntoConstraints = false
         previewStack.addArrangedSubview(preview)
+        // Pinned above the settings, so a large font must not push them off the window:
+        // past this height the preview shows its top lines only.
+        preview.heightAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
+        preview.wantsLayer = true
+        preview.layer?.masksToBounds = true
 
         pane.addArrangedSubview(previewCard)
         previewCard.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true

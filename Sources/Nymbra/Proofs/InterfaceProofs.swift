@@ -42,6 +42,12 @@ func runSettingsTest(configuration: Configuration) -> Bool {
     controller.selectAdvancedPage(NSButton())
     titled = titled && controller.window?.title == "Advanced"
 
+    // The largest font must still leave room for the settings under the preview.
+    controller.selectPage("Appearance")
+    controller.setFontSize(72)
+    controller.window?.layoutIfNeeded()
+    let roomLeft = controller.preview.frame.height > 0 && controller.preview.frame.height <= 220
+
     // A size the user gives the window survives a change of tab.
     controller.window?.setContentSize(NSSize(width: 760, height: 620))
     controller.selectPage("Keyboard")
@@ -125,7 +131,7 @@ func runSettingsTest(configuration: Configuration) -> Bool {
     let ok = galleryFilled && shortcutsListed && recording && unmodifiedRefused
         && conflictRefused && accepted && recordingAgain && released
         && promptGalleryComplete && promptRecorded && promptDistinct && promptPreviewed && promptShapes
-        && promptAppliedAfterChoice && integrationSwitched && titled && previewPinned && resizes
+        && promptAppliedAfterChoice && integrationSwitched && titled && previewPinned && resizes && roomLeft
     print("settings-test\tgallery=\(controller.presetTitles.count) shortcuts=\(controller.shortcutBindings.count) "
           + "recording=\(flag(recording && recordingAgain)) unmodified=\(flag(unmodifiedRefused)) "
           + "conflict=\(flag(conflictRefused)) accepted=\(flag(accepted)) "
@@ -133,7 +139,7 @@ func runSettingsTest(configuration: Configuration) -> Bool {
           + "promptDistinct=\(flag(promptDistinct)) promptPreviewed=\(flag(promptPreviewed)) "
           + "promptShapes=\(flag(promptShapes)) promptApplied=\(flag(promptAppliedAfterChoice)) "
           + "shellIntegration=\(flag(integrationSwitched)) "
-          + "titled=\(flag(titled)) pinned=\(flag(previewPinned)) resizes=\(flag(resizes)) released=\(flag(released)) ok=\(flag(ok))")
+          + "titled=\(flag(titled)) pinned=\(flag(previewPinned)) resizes=\(flag(resizes)) roomLeft=\(flag(roomLeft)) released=\(flag(released)) ok=\(flag(ok))")
     return ok
 }
 
