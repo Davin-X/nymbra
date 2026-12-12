@@ -121,7 +121,16 @@ jobs:
           {
             echo "**Download \`Nymbra.dmg\` from Assets below** (Apple Silicon), or \`Nymbra.zip\` if you prefer."
             echo
-            echo "Not notarized yet: after the first launch is blocked, choose **Open Anyway** in System Settings → Privacy & Security ([help](https://github.com/Davin-X/nymbra#macos-gatekeeper-unsigned-build))."
+            echo "**First launch:** macOS blocks the app because it isn't notarized by Apple."
+            echo
+            echo "1. Open the app once and close the message."
+            echo "2. Go to **System Settings → Privacy & Security** and click **Open Anyway**."
+            echo
+            echo "Still blocked? If you downloaded it from this page, run this in Terminal:"
+            echo
+            echo '```'
+            echo "xattr -dr com.apple.quarantine /Applications/Nymbra.app"
+            echo '```'
             echo
             echo "<details>"
             echo "<summary><b>What's new in $version</b></summary>"
