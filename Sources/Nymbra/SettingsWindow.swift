@@ -29,10 +29,10 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
                                                     action: nil)
     let shortcutFilter = NSSearchField()
     let shortcutFilterEmpty = NSTextField(labelWithString: "No matching commands.")
-    let blinkToggle = ToggleSwitch()
+    let blinkToggle = NSButton(checkboxWithTitle: "Blink cursor", target: nil, action: nil)
     let scrollbackField = NSTextField()
-    let confirmToggle = ToggleSwitch()
-    let shellIntegrationToggle = ToggleSwitch()
+    let confirmToggle = NSButton(checkboxWithTitle: "Confirm before closing", target: nil, action: nil)
+    let shellIntegrationToggle = NSButton(checkboxWithTitle: "Shell integration", target: nil, action: nil)
     let shellPopup = NSPopUpButton()
     let shellPathField = NSTextField()
     let shellNote = NSTextField(labelWithString: "")
@@ -67,9 +67,6 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             defer: false
         )
         window.toolbarStyle = .preference
-        // The panel is painted dark, so system text and controls must be dark-style in light mode too.
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(red: 0.094, green: 0.106, blue: 0.141, alpha: 1.0)  // #181b24
         super.init(window: window)
         window.delegate = self
 
@@ -187,30 +184,33 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 
     func caption(_ text: String) -> NSTextField {
         let field = NSTextField(labelWithString: text)
-        field.font = .systemFont(ofSize: 14)
-        field.textColor = NSColor(red: 0.639, green: 0.671, blue: 0.741, alpha: 1.0)  // #a3acc0
+        field.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        field.textColor = .secondaryLabelColor
         return field
     }
 
-    // A section heading with title and optional subtle description
-    func sectionHeading(_ title: String, description: String? = nil) -> NSView {
-        let titleLabel = NSTextField(labelWithString: title)
-        titleLabel.font = .systemFont(ofSize: 14, weight: .semibold)
-        titleLabel.textColor = NSColor(red: 0.875, green: 0.890, blue: 0.929, alpha: 1.0)  // #dfe3ed
-        if let description {
-            let descLabel = NSTextField(labelWithString: description)
-            descLabel.font = .systemFont(ofSize: 12, weight: .regular)
-            descLabel.textColor = NSColor(red: 0.639, green: 0.671, blue: 0.741, alpha: 1.0)  // #a3acc0
-            let spacer = NSView()
-            spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-            let stack = NSStackView(views: [titleLabel, spacer, descLabel])
-            stack.orientation = .horizontal
-            stack.alignment = .centerY
-            stack.distribution = .fill
-            stack.spacing = 8
-            return stack
-        }
-        return titleLabel
+    /// A caption that wraps. The width cap stops it from widening the window to fit on one line.
+    func note(_ text: String) -> NSTextField {
+        let field = NSTextField(wrappingLabelWithString: text)
+        field.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        field.textColor = .secondaryLabelColor
+        field.preferredMaxLayoutWidth = 360
+        return field
+    }
+
+    func heading(_ title: String) -> NSTextField {
+        let field = NSTextField(labelWithString: title)
+        field.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        return field
+    }
+
+    /// A hairline as wide as `view`'s content. Add it to `view` before it is used.
+    func separator(in view: NSView) -> NSBox {
+        let line = NSBox()
+        line.boxType = .separator
+        line.translatesAutoresizingMaskIntoConstraints = false
+        line.widthAnchor.constraint(equalToConstant: 660).isActive = true
+        return line
     }
 
     // A card container with border and background (like .preview-card in concept)
@@ -254,71 +254,24 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         return grid
     }
 
-    // An inline row with label + control, bottom border (like .inline-row in concept)
-    func inlineRow(title: String, help: String? = nil, control: NSView) -> NSView {
-        let container = NSView()
-        container.translatesAutoresizingMaskIntoConstraints = false
-
-        let labelStack = NSStackView()
-        labelStack.orientation = .vertical
-        labelStack.alignment = .leading
-        labelStack.spacing = 3
-        labelStack.translatesAutoresizingMaskIntoConstraints = false
-
-        let titleLabel = NSTextField(labelWithString: title)
-        titleLabel.font = .systemFont(ofSize: 14, weight: .medium)
-        titleLabel.textColor = NSColor(red: 0.847, green: 0.863, blue: 0.902, alpha: 1.0)  // #d8dce6
-        labelStack.addArrangedSubview(titleLabel)
-
-        if let help {
-            let helpLabel = NSTextField(labelWithString: help)
-            helpLabel.font = .systemFont(ofSize: 14)
-            helpLabel.textColor = NSColor(red: 0.682, green: 0.706, blue: 0.761, alpha: 1.0)  // #aeb4c2
-            helpLabel.lineBreakMode = .byWordWrapping
-            helpLabel.maximumNumberOfLines = 2
-            helpLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            labelStack.addArrangedSubview(helpLabel)
+    /// The panes' one row layout: a right-aligned "Label:" beside its control, as
+    /// in the system's own settings. A row with no label sits under the controls.
+    func formGrid(_ rows: [(label: String, control: NSView)]) -> NSGridView {
+        let grid = NSGridView(numberOfColumns: 2, rows: 0)
+        grid.rowSpacing = 10
+        grid.columnSpacing = 8
+        grid.rowAlignment = .firstBaseline
+        for (label, control) in rows {
+            var title = NSGridCell.emptyContentView
+            if !label.isEmpty {
+                title = NSTextField(labelWithString: label + ":")
+                control.setAccessibilityTitleUIElement(title)
+            }
+            grid.addRow(with: [title, control])
         }
-
-        // The label takes whatever the control does not: it must not be pinned to
-        // a fixed width, or a longer help line is truncated mid-word.
-        labelStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        labelStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        container.addSubview(labelStack)
-        // The control is placed by the row's constraints, so its autoresizing mask
-        // must not also dictate a position (which would leave a segmented control
-        // sitting under its own label instead of at the trailing edge).
-        control.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(control)
-
-        NSLayoutConstraint.activate([
-            labelStack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            labelStack.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            labelStack.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 6),
-            labelStack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -6),
-            labelStack.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
-
-            control.leadingAnchor.constraint(greaterThanOrEqualTo: labelStack.trailingAnchor, constant: 12),
-            control.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            control.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-
-            container.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-        ])
-
-        // Bottom border
-        let border = NSBox()
-        border.boxType = .separator
-        border.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(border, positioned: .below, relativeTo: nil)
-        NSLayoutConstraint.activate([
-            border.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            border.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            border.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            border.heightAnchor.constraint(equalToConstant: 1),
-        ])
-
-        return container
+        grid.column(at: 0).xPlacement = .trailing
+        // Fixed, so the controls start at the same place on every tab.
+        grid.column(at: 0).width = 140
+        return grid
     }
 }

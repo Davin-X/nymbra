@@ -4,96 +4,13 @@ import Foundation
 import NymbraCore
 import NymbraInput
 
-// The settings window's own controls: switches and cards drawn to
-// the interface concept rather than taken from AppKit's stock set.
-
-/// The panel accent from the interface concept (`--accent: #a99aff`). Used
-/// directly rather than `controlAccentColor`, because the system accent follows
-/// the user's macOS setting and would not match the design.
-let nymbraAccent = NSColor(red: 0.663, green: 0.604, blue: 1.0, alpha: 1.0)
-
-/// A pill toggle with a sliding knob, drawn the way the interface concept shows
-/// it, rather than the system checkbox that `NSButton`'s switch style produces.
-final class ToggleSwitch: NSButton {
-    private let knob = CALayer()
-
-    convenience init() {
-        self.init(frame: .zero)
-    }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        commonInit()
-    }
-
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        commonInit()
-    }
-
-    private func commonInit() {
-        setButtonType(.toggle)
-        isBordered = false
-        title = ""
-        wantsLayer = true
-        layer?.cornerRadius = 9
-        knob.cornerRadius = 6
-        knob.backgroundColor = NSColor.white.cgColor
-        layer?.addSublayer(knob)
-        updateAppearance()
-    }
-
-    override var state: NSControl.StateValue {
-        didSet { updateAppearance() }
-    }
-
-    override func layout() {
-        super.layout()
-        updateAppearance()
-    }
-
-    private func updateAppearance() {
-        let on = state == .on
-        layer?.backgroundColor = (on ? nymbraAccent
-                                     : NSColor(red: 0.255, green: 0.278, blue: 0.345, alpha: 1.0)).cgColor
-        let knobSize: CGFloat = 12
-        let x = on ? max(3, bounds.width - knobSize - 3) : 3
-        knob.frame = CGRect(x: x, y: (bounds.height - knobSize) / 2, width: knobSize, height: knobSize)
-        knob.cornerRadius = knobSize / 2
-    }
-}
+// The settings window's own views: what AppKit has no stock equivalent for.
 
 /// A pane's stack, flipped so its content starts at the top of the pane. A
 /// non-flipped document view inside an `NSScrollView` is laid out from the
 /// bottom, which would otherwise leave the empty space at the top.
 final class PaneStackView: NSStackView {
     override var isFlipped: Bool { true }
-}
-
-/// A small button with custom padding (for "Default", "Validate", etc.)
-final class SmallButton: NSButton {
-    init(title: String, target: AnyObject?, action: Selector?) {
-        super.init(frame: .zero)
-        self.title = title
-        self.target = target
-        self.action = action
-        bezelStyle = .regularSquare
-        isBordered = true
-        font = .systemFont(ofSize: 14)
-        contentTintColor = NSColor(red: 0.796, green: 0.816, blue: 0.863, alpha: 1.0)  // #cbd0dc
-        wantsLayer = true
-        layer?.cornerRadius = 6
-        layer?.borderWidth = 1
-        layer?.borderColor = NSColor(red: 0.231, green: 0.255, blue: 0.322, alpha: 1.0).cgColor  // #3b4152
-        layer?.backgroundColor = NSColor(red: 0.141, green: 0.161, blue: 0.212, alpha: 1.0).cgColor  // #242936
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
-
-    override var intrinsicContentSize: NSSize {
-        let size = super.intrinsicContentSize
-        return NSSize(width: size.width + 16, height: size.height + 8)
-    }
 }
 
 /// A card that knows when the pointer is over it. The gallery cards use this to
@@ -142,7 +59,10 @@ final class ThemeCardView: HoverCardButton {
 
     let preset: Configuration.Colours.Preset
     var selectionState: SelectionState = .unselected {
-        didSet { needsDisplay = true }
+        didSet {
+            needsDisplay = true
+            setAccessibilitySelected(selectionState != .unselected)
+        }
     }
 
     init(preset: Configuration.Colours.Preset, target: AnyObject?, action: Selector?) {
@@ -178,7 +98,7 @@ final class ThemeCardView: HoverCardButton {
         card.fill()
 
         if selectionState == .selected {
-            nymbraAccent.withAlphaComponent(0.10).setFill()
+            NSColor.controlAccentColor.withAlphaComponent(0.10).setFill()
             card.fill()
         } else if isHovered {
             NSColor(white: 1.0, alpha: 0.045).setFill()
@@ -188,13 +108,11 @@ final class ThemeCardView: HoverCardButton {
         let border: NSColor
         switch selectionState {
         case .selected:
-            border = nymbraAccent
+            border = NSColor.controlAccentColor
         case .modified:
             border = .systemOrange
         case .unselected:
-            border = isHovered
-                ? NSColor(red: 0.408, green: 0.376, blue: 0.514, alpha: 1.0)  // #686083
-                : NSColor(white: 1.0, alpha: 0.12)
+            border = isHovered ? .systemGray : .separatorColor
         }
         border.setStroke()
         card.lineWidth = selectionState == .unselected ? 1 : 2
@@ -241,7 +159,7 @@ final class ThemeCardView: HoverCardButton {
         switch selectionState {
         case .selected:
             badge = "✓"
-            badgeColor = nymbraAccent
+            badgeColor = NSColor.controlAccentColor
         case .modified:
             badge = "Modified"
             badgeColor = .systemOrange
