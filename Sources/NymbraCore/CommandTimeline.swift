@@ -103,6 +103,21 @@ public final class CommandTimeline {
         }
     }
 
+    /// What may be typed at a prompt from a recorded line, or `nil` when it
+    /// cannot be typed without running it.
+    ///
+    /// A record is what a program's `OSC 133` mark claimed, so control
+    /// characters are dropped. Without bracketed paste a line break is a Return.
+    public static func insertable(_ command: String, bracketed: Bool) -> String? {
+        var scalars = String.UnicodeScalarView()
+        scalars.append(contentsOf: command.unicodeScalars.filter {
+            $0 == "\n" || $0 == "\t" || $0.properties.generalCategory != .control
+        })
+        let text = String(scalars).trimmingCharacters(in: .newlines)
+        guard !text.isEmpty, bracketed || !text.contains("\n") else { return nil }
+        return text
+    }
+
     /// Best effort: failing to save the history must not stop a command from
     /// having run, so the error is not raised at the person.
     private func save() {

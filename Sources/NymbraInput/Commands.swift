@@ -26,6 +26,7 @@ public enum Command: String, CaseIterable, Sendable {
     case findNext
     case findPrevious
     case commandPalette
+    case commandHistory
     case settings
     case increaseFontSize
     case decreaseFontSize
@@ -69,6 +70,8 @@ public enum Command: String, CaseIterable, Sendable {
             return "Find Previous"
         case .commandPalette:
             return "Command Palette"
+        case .commandHistory:
+            return "Command History\u{2026}"
         case .settings:
             return "Settings\u{2026}"
         case .increaseFontSize:
@@ -117,6 +120,8 @@ public enum Command: String, CaseIterable, Sendable {
             return "Jump to the previous match"
         case .commandPalette:
             return "Search and run any Nymbra command"
+        case .commandHistory:
+            return "Search what your shell ran, and type one again"
         case .settings:
             return "Open this window"
         case .increaseFontSize:
@@ -168,6 +173,8 @@ public enum Command: String, CaseIterable, Sendable {
             return Shortcut(parsing: "cmd+shift+g")
         case .commandPalette:
             return Shortcut(parsing: "cmd+shift+p")
+        case .commandHistory:
+            return Shortcut(parsing: "cmd+shift+h")
         case .settings:
             return Shortcut(parsing: "cmd+comma")
         case .increaseFontSize:

@@ -16,6 +16,7 @@ final class AppController: NSObject {
     private var windows: [TerminalWindow] = []
     private var settingsController: SettingsWindowController?
     private var commandPaletteController: CommandPaletteController?
+    private(set) var commandHistoryController: CommandHistoryController?
     private var pendingSave: DispatchWorkItem?
 
     /// What the notification system talks to when a finished command has been
@@ -140,8 +141,9 @@ final class AppController: NSObject {
 
     /// The window a command should act on: the key one, or the last one standing.
     private var activeWindow: TerminalWindow? {
-        if let key = NSApp.keyWindow, let match = windows.first(where: { $0.window === key }) {
-            return match
+        // A panel takes the keyboard but never becomes main: main is still the terminal under it.
+        for candidate in [NSApp.keyWindow, NSApp.mainWindow] {
+            if let match = windows.first(where: { $0.window === candidate && !$0.isClosed }) { return match }
         }
         return windows.last(where: { !$0.isClosed })
     }
@@ -220,6 +222,7 @@ final class AppController: NSObject {
         self.configuration = configuration
         for window in windows { window.apply(configuration) }
         commandPaletteController?.reload(configuration: configuration)
+        commandHistoryController?.reload(configuration: configuration)
         if shortcutsChanged {
             AppMenu.install(controller: self, configuration: configuration)
         }
@@ -305,6 +308,18 @@ final class AppController: NSObject {
         palette.show(over: activeWindow?.window)
     }
 
+    @objc func showCommandHistory(_ sender: Any?) {
+        let history = commandHistoryController ?? CommandHistoryController(
+            timeline: timeline, configuration: configuration
+        ) { [weak self] command in
+            self?.activeWindow?.focusedView?.insertCommand(command)
+        }
+        commandHistoryController = history
+        // Every opening starts at the newest command, with what ran since the last one.
+        history.updateQuery("")
+        history.show(over: activeWindow?.window)
+    }
+
     private func performPaletteCommand(_ command: Command) {
         switch command {
         case .newWindow:
@@ -343,6 +358,8 @@ final class AppController: NSObject {
             findPrevious(nil)
         case .commandPalette:
             break
+        case .commandHistory:
+            showCommandHistory(nil)
         case .settings:
             showSettings(nil)
         case .increaseFontSize:
@@ -352,15 +369,21 @@ final class AppController: NSObject {
         }
     }
 
+    /// The text field being typed in, which the Edit commands then belong to.
+    private var editedText: NSText? { NSApp.keyWindow?.firstResponder as? NSText }
+
     @objc func copy(_ sender: Any?) {
+        if let field = editedText { return field.copy(sender) }
         activeWindow?.focusedView?.copySelectionToPasteboard()
     }
 
     @objc func paste(_ sender: Any?) {
+        if let field = editedText { return field.paste(sender) }
         activeWindow?.focusedView?.pasteFromPasteboard()
     }
 
     @objc func selectAll(_ sender: Any?) {
+        if let field = editedText { return field.selectAll(sender) }
         activeWindow?.focusedView?.selectEverything()
     }
 

@@ -3,7 +3,7 @@
 # asking *inside* a recipe can race the build that just finished.
 bin = $(shell swift build -c release --show-bin-path 2>/dev/null)
 
-.PHONY: help build test run app launch install dist dmg pty-test screen-test resize-test window-test split-test tabs-test location-test input-test mouse-test shell-integration-test notify-test lint architecture check clean
+.PHONY: help build test run app launch install dist dmg pty-test screen-test resize-test window-test split-test tabs-test location-test input-test mouse-test shell-integration-test notify-test focus-test lint architecture check clean
 
 help:
 	@echo "make build       - release build"
@@ -25,6 +25,7 @@ help:
 	@echo "make shell-integration-test - a real zsh, reporting what it is doing"
 	@echo "make notify-test - a long command in a background tab, announced"
 	@echo "make timeline-test - a real zsh's commands, recorded and persisted"
+	@echo "make focus-test  - paste and window focus, in the app bundle (takes the keyboard)"
 	@echo "make check       - everything CI's check job runs (guard + build + tests + proofs)"
 	@echo "make clean       - remove build output"
 
@@ -154,6 +155,10 @@ notify-test: build
 # file is read back the way a relaunch would read it.
 timeline-test: build
 	"$(bin)/Nymbra" --timeline-test
+
+focus-test: app
+	@out=$$(mktemp); open -n -W build/Nymbra.app --stdout $$out --args --timeline-test --focus; \
+	grep '^focus-test' $$out; grep -q '^focus-test.paste=1 window=1' $$out
 
 check: architecture test pty-test screen-test resize-test window-test split-test tabs-test location-test input-test palette-test find-test settings-test mouse-test shell-integration-test notify-test timeline-test
 

@@ -92,6 +92,65 @@ func runTimelineTest() -> Bool { // swiftlint:disable:this function_body_length
     let saved = CommandTimeline.load(from: CommandTimeline.defaultURL)
     let persisted = saved.records.count == 3 && saved.records.map(\.command) == records.map(\.command)
 
+    // The viewer: opened from the menu action, driven with the keys a person
+    // sends. Return types the line at the prompt and must not run it.
+    controller.showCommandHistory(nil)
+    let history = controller.commandHistoryController
+    func press(_ keyCode: UInt16, _ characters: String) {
+        NSApp.sendEvent(keyEvent(keyCode, characters, windowNumber: history?.window?.windowNumber ?? 0))
+    }
+    let rows = history?.visibleRows ?? []
+    let listed = rows.count == 3 && rows.first?.hasPrefix("sleep 0.3") == true
+        && rows.contains { $0.hasPrefix("false") && $0.contains("exit 1") }
+    press(3, "false")
+    let filtered = history?.visibleRows.count == 1
+    press(36, "\r")
+    func promptLine() -> String { terminal.screen.rowText(terminal.screen.cursor.row) }
+    pump(until: { promptLine().hasSuffix("false") }, within: 10)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+    let inserted = history?.isShowing == false && promptLine().hasSuffix("false")
+        && controller.timeline.records.count == 3
+    controller.showCommandHistory(nil)
+    press(53, "\u{1B}")
+    let viewer = listed && filtered && inserted && history?.isShowing == false
+
+    // Focus needs a real app bundle and takes over the keyboard, so these two
+    // run only from `make focus-test`, not in `make check`.
+    var focused = true
+    if CommandLine.arguments.contains("--focus") {
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.windows.first { $0.isVisible && !($0 is NSPanel) }?.makeKeyAndOrderFront(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+
+        // Paste belongs to the search box while the panel is up, not to the shell.
+        terminal.send("\u{15}")
+        pump(until: { !promptLine().hasSuffix("false") }, within: 10)
+        let home = NSApp.keyWindow
+        let clipboard = NSPasteboard.general.string(forType: .string)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("sle", forType: .string)
+        controller.showCommandHistory(nil)
+        controller.paste(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        let pasted = history?.visibleRows.count == 1 && !promptLine().hasSuffix("sle")
+        NSPasteboard.general.clearContents()
+        if let clipboard { NSPasteboard.general.setString(clipboard, forType: .string) }
+        press(53, "\u{1B}")
+
+        // Reopened while the panel already has the keyboard: the line still goes
+        // to the window it was opened over, not to the newest one.
+        controller.newWindow(nil)
+        home?.makeKeyAndOrderFront(nil)
+        controller.showCommandHistory(nil)
+        controller.showCommandHistory(nil)
+        press(36, "\r")
+        pump(until: { promptLine().hasSuffix("sleep 0.3") }, within: 10)
+        let homed = promptLine().hasSuffix("sleep 0.3")
+        focused = pasted && homed
+        print("focus-test\tpaste=\(flag(pasted)) window=\(flag(homed))")
+    }
+
     print("timeline-test\trecords=\(flag(recorded)) "
         + "lines=\(flag(lines)) "
         + "status=\(flag(statuses)) "
@@ -100,12 +159,16 @@ func runTimelineTest() -> Bool { // swiftlint:disable:this function_body_length
         + "order=\(flag(newestFirst)) "
         + "search=\(flag(searched)) "
         + "filter=\(flag(failed && succeeded)) "
-        + "saved=\(flag(persisted))")
+        + "saved=\(flag(persisted)) "
+        + "viewer=\(flag(viewer))")
+    if !viewer {
+        print("timeline-test\trows=\(rows) filtered=\(filtered) prompt=\(promptLine())")
+    }
     if !recorded {
         print("timeline-test\tsaw=\(records.map { "\($0.command) [\($0.status.map(String.init) ?? "?"), \($0.directory ?? "?")]" })")
     }
 
     for pane in window.panes.values { pane.terminal.terminate() }
     return recorded && lines && statuses && duration && directory && newestFirst
-        && searched && failed && succeeded && persisted
+        && searched && failed && succeeded && persisted && viewer && focused
 }
