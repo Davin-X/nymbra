@@ -52,7 +52,7 @@ Nymbra is the terminal you leave open all day. It knows which folder each tab is
 - **Eight palettes that stay readable.** Dark, Ember, Fern, Violet, Light, Paper, Dawn and High contrast. Every colour clears WCAG AA (4.5:1) against its background. That's checked by the tests, and colours that programs pick are lifted to clear it too.
 - **Settings with a live preview.** The preview is a real terminal drawn with your font and palette. Pick a prompt style from the gallery and zsh tabs use it, without Nymbra touching your dotfiles.
 - **Correct input and output.** Input methods (Japanese, Chinese, Korean, dead keys, press-and-hold accents), synchronized output so editors redraw without tearing, mouse reporting, reflow on resize, and a command palette for everything in the menus.
-- **Nothing extra.** No account, no telemetry, no third-party code. The only network request is the one **Check for Updates…** makes, when you choose it. Settings are one JSON file you can read.
+- **Nothing extra.** No account, no telemetry, no third-party code. The only network request asks GitHub for the newest release: once a day, which you can turn off, and when you choose **Check for Updates…**. Settings are one JSON file you can read.
 
 ## Tour
 
@@ -176,13 +176,13 @@ Everything lives in one hand-editable file:
 ~/Library/Application Support/Nymbra/config.json
 ```
 
-Loading never fails. A missing file means the defaults, a broken one means the defaults plus a warning, and keys from a newer version are ignored, so a terminal never refuses to start because of its own settings. Set `$NYMBRA_CONFIG` to use a different file. [docs/CONFIG.md](docs/CONFIG.md) lists every key.
+Loading never fails. A missing file means the defaults, a broken one means the defaults plus a warning (with the daily update check off), and keys from a newer version are ignored, so a terminal never refuses to start because of its own settings. Set `$NYMBRA_CONFIG` to use a different file. [docs/CONFIG.md](docs/CONFIG.md) lists every key.
 
 **Shell integration** (**Settings → Behavior**, or `"behaviour": { "shellIntegration": true }`; off by default, zsh for now) lets the shell report where each prompt and command starts and how it ended. That powers finished-command notifications, the attention list and **Command History** (⌘⇧H), which searches what you ran and types a chosen line again without running it. Like the prompt gallery, it works through a generated `ZDOTDIR` that loads your own startup files first. Nymbra never edits your dotfiles, and turning it off leaves nothing behind.
 
 ## Privacy
 
-Nymbra sends nothing on its own. There is no account, no analytics and no update check at launch. The one request it can make is **Nymbra → Check for Updates…**, which asks GitHub for the newest release and offers its download page when there is a newer one; nothing is sent unless you choose it. It reads its settings file and runs the shell you ask for. With shell integration on, it also saves your last 1,000 commands, with their folder, exit status and duration, as plain text in `timeline.json` beside the settings file (by default `~/Library/Application Support/Nymbra/`). A command that starts with a space is not saved. Delete the file while Nymbra is closed to clear the history. The one optional extra is the system notification for a finished command, which stays on your Mac.
+There is no account and no analytics. The only request Nymbra makes is to GitHub, asking for the newest release (`https://api.github.com/repos/Davin-X/nymbra/releases/latest`): at most once every 24 hours while it runs, and whenever you choose **Nymbra → Check for Updates…**. GitHub sees your IP address and the usual request headers: the app's name and build number, the versions of macOS's network library and of Darwin (its core), and your preferred languages. No settings, commands or files are sent. A newer release only shows **↓ Update** under the tabs; nothing is downloaded or installed for you. The time and result of the last check are kept in `update-check.json` in Nymbra's support folder. To stop the daily check, turn off **Settings → Behavior → Check for updates daily**. It reads its settings file and runs the shell you ask for. With shell integration on, it also saves your last 1,000 commands, with their folder, exit status and duration, as plain text in `timeline.json` beside the settings file (by default `~/Library/Application Support/Nymbra/`). A command that starts with a space is not saved. Delete the file while Nymbra is closed to clear the history. The one optional extra is the system notification for a finished command, which stays on your Mac.
 
 ## Build from source
 

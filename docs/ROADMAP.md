@@ -24,7 +24,8 @@ These decide arguments. When in doubt, the higher principle wins.
    worthless no matter how many features it has.
 2. **Native before clever.** Prefer an Apple framework over a reconstruction of
    it. AppKit, CoreText and Metal are the platform, not dependencies.
-3. **Quiet by default.** No telemetry, no account, no network. Ever.
+3. **Quiet by default.** No telemetry and no account. The one request is a daily
+   check for a newer release, which can be turned off.
 4. **Testable headlessly.** If a feature cannot be asserted without a human
    looking at a window, it is designed wrongly.
 5. **Every dependency is a liability.** See [ADR-0001](adr/0001-native-swift-zero-runtime-dependencies.md).
@@ -324,8 +325,8 @@ still running with its output intact.
   never appears. A terminal that cannot read the user's files is not a terminal,
   so the `Info.plist` usage strings for the folders it asks for belong here too.
 - A Tauri-free **automatic** updater against GitHub Releases. **Check for
-  Updates…** in the Nymbra menu only reports and opens the download page; it
-  does not replace the app.
+  Updates…** and the daily check only report and open the download page; they
+  do not replace the app.
 - `brew install --cask nymbra`
 - `THIRD_PARTY_NOTICES` and an in-app open-source licences screen
 
@@ -403,7 +404,7 @@ Priority: **P0** required for v0.1 · **P1** v0.1 if cheap · **P2** later.
 
 | Requirement | Priority | Milestone |
 |---|---|---|
-| No network calls of any kind | P0 | always |
+| No network calls but the update check, which can be turned off | P0 | always |
 | Input latency below one frame | P0 | M1 |
 | Idle CPU near zero | P0 | M3 |
 | Total memory below 100 MB with 10 tabs | P1 | M3 |

@@ -64,6 +64,12 @@ func runSettingsTest(configuration: Configuration) -> Bool {
     let integrationSwitched = shown
         && saved.behaviour.shellIntegration != configuration.behaviour.shellIntegration
 
+    let updates = controller.updateCheckToggle
+    let updatesShown = (updates.state == .on) == configuration.behaviour.checkForUpdates
+    updates.performClick(nil)
+    let updatesSwitched = updatesShown
+        && saved.behaviour.checkForUpdates != configuration.behaviour.checkForUpdates
+
     controller.beginRecording(.newTab)
     let recording = controller.isRecordingShortcut
 
@@ -131,14 +137,14 @@ func runSettingsTest(configuration: Configuration) -> Bool {
     let ok = galleryFilled && shortcutsListed && recording && unmodifiedRefused
         && conflictRefused && accepted && recordingAgain && released
         && promptGalleryComplete && promptRecorded && promptDistinct && promptPreviewed && promptShapes
-        && promptAppliedAfterChoice && integrationSwitched && titled && previewPinned && resizes && roomLeft
+        && promptAppliedAfterChoice && integrationSwitched && updatesSwitched && titled && previewPinned && resizes && roomLeft
     print("settings-test\tgallery=\(controller.presetTitles.count) shortcuts=\(controller.shortcutBindings.count) "
           + "recording=\(flag(recording && recordingAgain)) unmodified=\(flag(unmodifiedRefused)) "
           + "conflict=\(flag(conflictRefused)) accepted=\(flag(accepted)) "
           + "promptStyles=\(promptStyles.count) promptRecorded=\(flag(promptRecorded)) "
           + "promptDistinct=\(flag(promptDistinct)) promptPreviewed=\(flag(promptPreviewed)) "
           + "promptShapes=\(flag(promptShapes)) promptApplied=\(flag(promptAppliedAfterChoice)) "
-          + "shellIntegration=\(flag(integrationSwitched)) "
+          + "shellIntegration=\(flag(integrationSwitched)) updateChecks=\(flag(updatesSwitched)) "
           + "titled=\(flag(titled)) pinned=\(flag(previewPinned)) resizes=\(flag(resizes)) roomLeft=\(flag(roomLeft)) released=\(flag(released)) ok=\(flag(ok))")
     return ok
 }

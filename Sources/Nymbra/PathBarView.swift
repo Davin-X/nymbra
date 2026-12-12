@@ -25,6 +25,7 @@ final class PathBarView: NSView {
 
     var onRevealPath: ((String) -> Void)?
     var onCommandPalette: (() -> Void)?
+    var onUpdate: (() -> Void)?
 
     private let homeIcon = NSImageView()
     private let pathButton = NSButton()
@@ -32,6 +33,7 @@ final class PathBarView: NSView {
     private let statusLabel = NSTextField(labelWithString: "")
     private let shellLabel = NSTextField(labelWithString: "")
     private let hintButton = NSButton()
+    private let updateButton = NSButton()
     private let hairline = NSView()
 
     private var path: String?
@@ -75,6 +77,14 @@ final class PathBarView: NSView {
             label.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
 
+        // In a narrow window the path gives way first, down to a readable width,
+        // then the running command. Both priorities stay below the window's own.
+        statusLabel.lineBreakMode = .byTruncatingTail
+        statusLabel.setContentCompressionResistancePriority(.init(480), for: .horizontal)
+        let pathFloor = pathButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 80)
+        pathFloor.priority = .init(490)
+        pathFloor.isActive = true
+
         hintButton.isBordered = false
         hintButton.refusesFirstResponder = true
         hintButton.target = self
@@ -83,10 +93,19 @@ final class PathBarView: NSView {
         hintButton.translatesAutoresizingMaskIntoConstraints = false
         hintButton.setContentCompressionResistancePriority(.required, for: .horizontal)
 
+        updateButton.isBordered = false
+        updateButton.title = ""
+        updateButton.isHidden = true
+        updateButton.refusesFirstResponder = true
+        updateButton.target = self
+        updateButton.action = #selector(updatePressed(_:))
+        updateButton.translatesAutoresizingMaskIntoConstraints = false
+        updateButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+
         hairline.wantsLayer = true
         hairline.translatesAutoresizingMaskIntoConstraints = false
 
-        for view in [homeIcon, pathButton, statusDot, statusLabel, shellLabel, hintButton, hairline] {
+        for view in [homeIcon, pathButton, statusDot, statusLabel, shellLabel, hintButton, updateButton, hairline] {
             addSubview(view)
         }
 
@@ -95,7 +114,9 @@ final class PathBarView: NSView {
             homeIcon.centerYAnchor.constraint(equalTo: centerYAnchor),
             pathButton.leadingAnchor.constraint(equalTo: homeIcon.trailingAnchor, constant: 6),
             pathButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            pathButton.trailingAnchor.constraint(lessThanOrEqualTo: statusDot.leadingAnchor, constant: -16),
+            pathButton.trailingAnchor.constraint(lessThanOrEqualTo: updateButton.leadingAnchor, constant: -2),
+            updateButton.trailingAnchor.constraint(equalTo: statusDot.leadingAnchor, constant: -14),
+            updateButton.centerYAnchor.constraint(equalTo: centerYAnchor),
 
             hintButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             hintButton.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -141,8 +162,18 @@ final class PathBarView: NSView {
         render()
     }
 
+    /// Point at a newer release, or at nothing.
+    func showUpdate(_ version: String?) {
+        updateButton.isHidden = version == nil
+        updateButton.toolTip = version.map { "Nymbra \($0) is available. Opens the download page." }
+        updateButton.setAccessibilityLabel(updateButton.toolTip)
+        render()
+    }
+
     private func render() {
         guard let chrome else { return }
+        updateButton.attributedTitle = NSAttributedString(string: updateButton.isHidden ? "" : "↓ Update", attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: chrome.text])
         // The path as the concept writes it — `⌂ › ~/src/nymbra` — with the
         // folder you are in in full ink and the way there in secondary ink.
         let title = NSMutableAttributedString()
@@ -187,6 +218,10 @@ final class PathBarView: NSView {
 
     @objc private func pathPressed(_ sender: NSButton) {
         if let path { onRevealPath?(path) }
+    }
+
+    @objc private func updatePressed(_ sender: NSButton) {
+        onUpdate?()
     }
 
     @objc private func hintPressed(_ sender: NSButton) {

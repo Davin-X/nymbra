@@ -14,9 +14,6 @@ extension SettingsWindowController {
         let pane = paneStack()
         pane.edgeInsets.bottom = 4
 
-        // Live preview section with card
-        pane.addArrangedSubview(sectionHeading("Live preview", description: "Uses the same palette and font as your terminal"))
-
         let previewCard = cardView()
         let previewStack = NSStackView()
         previewStack.orientation = .vertical
@@ -78,141 +75,62 @@ extension SettingsWindowController {
     func appearancePane() -> NSView {
         let pane = paneStack()
 
-        // Font section
-        pane.addArrangedSubview(sectionHeading("Font"))
         fontPopup.target = self
         fontPopup.action = #selector(fontChanged(_:))
-        fontPopup.translatesAutoresizingMaskIntoConstraints = false
         fontPopup.widthAnchor.constraint(equalToConstant: 280).isActive = true
-        let fontRow = inlineRow(title: "Font family", help: "Monospaced fonts available on this Mac", control: fontPopup)
-        pane.addArrangedSubview(fontRow)
-        fontRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
 
         fontSizeField.target = self
         fontSizeField.action = #selector(fontSizeTyped(_:))
         fontSizeField.alignment = .right
-        fontSizeField.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-        fontSizeField.textColor = NSColor(red: 0.875, green: 0.890, blue: 0.929, alpha: 1.0)  // #dfe3ec
-        fontSizeField.isBordered = false
-        fontSizeField.drawsBackground = false
-        fontSizeField.focusRingType = .none
-        fontSizeField.wantsLayer = true
-        fontSizeField.layer?.cornerRadius = 6
-        fontSizeField.layer?.borderWidth = 1
-        fontSizeField.layer?.borderColor = NSColor(red: 0.216, green: 0.239, blue: 0.302, alpha: 1.0).cgColor  // #373d4d
-        fontSizeField.layer?.backgroundColor = NSColor(red: 0.125, green: 0.141, blue: 0.188, alpha: 1.0).cgColor  // #202430
-        fontSizeField.translatesAutoresizingMaskIntoConstraints = false
+        fontSizeField.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         fontSizeField.widthAnchor.constraint(equalToConstant: 64).isActive = true
-        fontSizeField.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        fontSizeField.setAccessibilityLabel("Font size")
         fontSizeStepper.target = self
         fontSizeStepper.action = #selector(fontSizeStepped(_:))
-        fontSizeStepper.controlSize = .small
         fontSizeStepper.minValue = Configuration.Appearance.fontSizeRange.lowerBound
         fontSizeStepper.maxValue = Configuration.Appearance.fontSizeRange.upperBound
         fontSizeStepper.increment = 1
+        fontSizeStepper.setAccessibilityLabel("Font size")
         let sizeControls = NSStackView(views: [fontSizeField, fontSizeStepper])
-        sizeControls.orientation = .horizontal
         sizeControls.spacing = 6
-        let sizeRow = inlineRow(title: "Font size", help: "Adjust terminal text from 6 to 72 pt", control: sizeControls)
-        pane.addArrangedSubview(sizeRow)
-        sizeRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
 
-        // Prompt style section
-        pane.addArrangedSubview(sectionHeading("Prompt style",
-                                                description: "Applied by Nymbra to zsh tabs"))
+        pane.addArrangedSubview(formGrid([("Font", fontPopup), ("Size", sizeControls)]))
+
+        pane.addArrangedSubview(heading("Prompt style"))
         let promptGrid = promptStyleGrid()
         pane.addArrangedSubview(promptGrid)
         promptGrid.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
 
-        // Theme section
-        pane.addArrangedSubview(sectionHeading("Theme", description: "Choose a palette; customize colours below"))
+        pane.addArrangedSubview(heading("Theme"))
         let themeGrid = themeGalleryGrid()
         pane.addArrangedSubview(themeGrid)
         themeGrid.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
 
-        // Customize colours link
-        let customizeRow = NSView()
-        customizeRow.translatesAutoresizingMaskIntoConstraints = false
-        customizeRow.wantsLayer = true
-        customizeRow.layer?.borderWidth = 1
-        customizeRow.layer?.borderColor = NSColor(red: 0.188, green: 0.212, blue: 0.275, alpha: 1.0).cgColor  // #303646
-        customizeRow.layer?.backgroundColor = NSColor(red: 0.114, green: 0.129, blue: 0.173, alpha: 1.0).cgColor  // #1d212c
-        customizeRow.layer?.cornerRadius = 7
-        let customizeStack = NSStackView()
-        customizeStack.orientation = .horizontal
-        customizeStack.distribution = .fill
-        customizeStack.alignment = .centerY
-        customizeStack.spacing = 12
-        customizeStack.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
-        customizeStack.translatesAutoresizingMaskIntoConstraints = false
-        customizeRow.addSubview(customizeStack)
-        NSLayoutConstraint.activate([
-            customizeStack.leadingAnchor.constraint(equalTo: customizeRow.leadingAnchor),
-            customizeStack.trailingAnchor.constraint(equalTo: customizeRow.trailingAnchor),
-            customizeStack.topAnchor.constraint(equalTo: customizeRow.topAnchor),
-            customizeStack.bottomAnchor.constraint(equalTo: customizeRow.bottomAnchor),
-        ])
-        let customizeLabelStack = NSStackView()
-        customizeLabelStack.orientation = .vertical
-        customizeLabelStack.alignment = .leading
-        customizeLabelStack.spacing = 2
-        let customizeTitle = NSTextField(labelWithString: "Need more control?")
-        customizeTitle.font = .systemFont(ofSize: 14, weight: .medium)
-        customizeTitle.textColor = NSColor(red: 0.886, green: 0.898, blue: 0.929, alpha: 1.0)  // #e2e5ed
-        let customizeHelp = NSTextField(labelWithString: "Adjust ANSI and interface colours individually.")
-        customizeHelp.font = .systemFont(ofSize: 14)
-        customizeHelp.textColor = NSColor(red: 0.553, green: 0.580, blue: 0.647, alpha: 1.0)  // #8d94a5
-        customizeLabelStack.addArrangedSubview(customizeTitle)
-        customizeLabelStack.addArrangedSubview(customizeHelp)
-        let customizeButton = SmallButton(title: "Customize colours", target: self, action: #selector(selectAdvancedPage(_:)))
-        customizeStack.addArrangedSubview(customizeLabelStack)
-        customizeStack.addArrangedSubview(NSView()) // spacer
-        customizeStack.addArrangedSubview(customizeButton)
-        pane.addArrangedSubview(customizeRow)
-        customizeRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
-
+        pane.addArrangedSubview(NSButton(title: "Customize Colours…", target: self,
+                                         action: #selector(selectAdvancedPage(_:))))
         return pane
     }
 
     func advancedPane() -> NSView {
         let pane = paneStack()
 
-        pane.addArrangedSubview(sectionHeading("Colour overrides", description: "Optional fine-tuning for the selected theme"))
+        pane.addArrangedSubview(heading("Colour overrides"))
+        pane.addArrangedSubview(note("Optional fine-tuning for the selected theme."))
 
-        galleryModifiedNote.textColor = NSColor(red: 0.522, green: 0.553, blue: 0.620, alpha: 1.0)  // #858c9e
-        galleryModifiedNote.font = .systemFont(ofSize: 14)
+        galleryModifiedNote.textColor = .secondaryLabelColor
         galleryModifiedNote.isHidden = true
         galleryRevertButton.target = self
         galleryRevertButton.action = #selector(revertColours(_:))
-        galleryRevertButton.bezelStyle = .inline
         galleryRevertButton.isHidden = true
         let modifiedRow = NSStackView(views: [galleryModifiedNote, galleryRevertButton])
-        modifiedRow.orientation = .horizontal
         modifiedRow.spacing = 8
         pane.addArrangedSubview(modifiedRow)
 
-        pane.addArrangedSubview(sectionHeading("Palette"))
-
-        // Create a bordered container for the palette grid
-        let paletteContainer = NSView()
-        paletteContainer.wantsLayer = true
-        paletteContainer.layer?.borderWidth = 1
-        paletteContainer.layer?.borderColor = NSColor(red: 0.188, green: 0.212, blue: 0.275, alpha: 1.0).cgColor  // #303646
-        paletteContainer.layer?.backgroundColor = NSColor(red: 0.114, green: 0.129, blue: 0.173, alpha: 1.0).cgColor  // #1d212c
-        paletteContainer.layer?.cornerRadius = 8
-        paletteContainer.translatesAutoresizingMaskIntoConstraints = false
-
         let paletteGrid = NSGridView(numberOfColumns: 4, rows: 0)
         paletteGrid.rowSpacing = 10
-        paletteGrid.columnSpacing = 16
-        paletteGrid.translatesAutoresizingMaskIntoConstraints = false
-        paletteContainer.addSubview(paletteGrid)
-        NSLayoutConstraint.activate([
-            paletteGrid.leadingAnchor.constraint(equalTo: paletteContainer.leadingAnchor, constant: 16),
-            paletteGrid.trailingAnchor.constraint(equalTo: paletteContainer.trailingAnchor, constant: -16),
-            paletteGrid.topAnchor.constraint(equalTo: paletteContainer.topAnchor, constant: 16),
-            paletteGrid.bottomAnchor.constraint(equalTo: paletteContainer.bottomAnchor, constant: -16),
-        ])
+        paletteGrid.columnSpacing = 24
+        // Otherwise it can stretch one column and split the swatches apart.
+        paletteGrid.setContentHuggingPriority(.required, for: .horizontal)
 
         let names = Palette.interfaceNames + Palette.ansiNames
         for start in stride(from: 0, to: names.count, by: 4) {
@@ -222,6 +140,7 @@ extension SettingsWindowController {
                 well.identifier = NSUserInterfaceItemIdentifier(name)
                 well.target = self
                 well.action = #selector(colourChanged(_:))
+                well.setAccessibilityLabel(name)
                 well.translatesAutoresizingMaskIntoConstraints = false
                 NSLayoutConstraint.activate([
                     well.widthAnchor.constraint(equalToConstant: 64),
@@ -237,28 +156,21 @@ extension SettingsWindowController {
             }
             paletteGrid.addRow(with: cells)
         }
+        pane.addArrangedSubview(paletteGrid)
 
-        pane.addArrangedSubview(paletteContainer)
-        paletteContainer.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
-
-        contrastLabel.font = .systemFont(ofSize: 14)
-        contrastLabel.textColor = .secondaryLabelColor
+        contrastLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         pane.addArrangedSubview(contrastLabel)
 
-        pane.addArrangedSubview(sectionHeading("Configuration"))
-
-        let revealConfigButton = SmallButton(title: "Show file ↗", target: self, action: #selector(revealSettingsFile(_:)))
-
-        let revealRow = inlineRow(title: "Settings file", help: "Hand-editable JSON, stored locally on this Mac.", control: revealConfigButton)
-        pane.addArrangedSubview(revealRow)
-        revealRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
-
-        let resetButton = SmallButton(title: "Reset all…", target: self, action: #selector(resetAll(_:)))
-
-        let resetRow = inlineRow(title: "Restore defaults", help: "Reset appearance, behavior, shortcuts, and shell.", control: resetButton)
-        pane.addArrangedSubview(resetRow)
-        resetRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
-
+        let divider = separator()
+        pane.addArrangedSubview(divider)
+        divider.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
+        pane.addArrangedSubview(formGrid([
+            ("Settings file", NSButton(title: "Show in Finder", target: self,
+                                       action: #selector(revealSettingsFile(_:)))),
+            ("", note("Hand-editable JSON, stored locally on this Mac.")),
+            ("Defaults", NSButton(title: "Reset All…", target: self, action: #selector(resetAll(_:)))),
+            ("", note("Resets appearance, behaviour, shortcuts and shell.")),
+        ]))
         return pane
     }
 
@@ -291,18 +203,13 @@ extension SettingsWindowController {
     func promptStyleGrid() -> NSView {
         let container = NSStackView()
         container.orientation = .vertical
-        container.alignment = .width
+        container.alignment = .leading
         container.spacing = 8
         container.translatesAutoresizingMaskIntoConstraints = false
 
         promptApplyToggle.target = self
         promptApplyToggle.action = #selector(promptStyleApplyToggled(_:))
         promptApplyToggle.state = configuration.appearance.promptStyleApplied ? .on : .off
-        // A checkbox's title ignores `contentTintColor`, so the colour goes on the title.
-        promptApplyToggle.attributedTitle = NSAttributedString(string: promptApplyToggle.title, attributes: [
-            .font: NSFont.systemFont(ofSize: 14, weight: .medium),
-            .foregroundColor: NSColor(red: 0.749, green: 0.780, blue: 0.847, alpha: 1.0),  // #bfc7d8
-        ])
         promptApplyToggle.toolTip = "zsh tabs use the selected prompt. Open tabs redraw it, or take it "
             + "at their next prompt."
         container.addArrangedSubview(promptApplyToggle)
@@ -314,6 +221,7 @@ extension SettingsWindowController {
             let id = style.rawValue
             let card = HoverCardButton()
             card.title = ""
+            card.setAccessibilityLabel("\(style.title) prompt style")
             card.bezelStyle = .regularSquare
             card.isBordered = false
             card.wantsLayer = true
@@ -381,14 +289,8 @@ extension SettingsWindowController {
         container.addArrangedSubview(grid)
         grid.widthAnchor.constraint(equalTo: container.widthAnchor).isActive = true
 
-        let note = NSTextField(wrappingLabelWithString:
-            "zsh tabs wear the selected prompt, open ones included. "
-            + "Branch names come from git.")
-        note.font = .systemFont(ofSize: 14)
-        note.textColor = NSColor(red: 0.682, green: 0.706, blue: 0.761, alpha: 1.0)  // #aeb4c2
-        note.maximumNumberOfLines = 2
-        note.lineBreakMode = .byWordWrapping
-        container.addArrangedSubview(note)
+        container.addArrangedSubview(note("zsh tabs wear the selected prompt, open ones included. "
+                                          + "Branch names come from git."))
 
         return container
     }
@@ -429,209 +331,134 @@ extension SettingsWindowController {
     /// accent border the concept shows, so the current choice is never a guess.
     func stylePromptCard(_ card: NSButton, selected: Bool) {
         let hovered = (card as? HoverCardButton)?.isHovered ?? false
-        let border: NSColor
-        if selected {
-            border = nymbraAccent
-        } else if hovered {
-            border = NSColor(red: 0.408, green: 0.376, blue: 0.514, alpha: 1.0)  // #686083
-        } else {
-            border = NSColor(red: 0.204, green: 0.224, blue: 0.286, alpha: 1.0)  // #343949
-        }
-        let background: NSColor
-        if selected {
-            background = NSColor(red: 0.153, green: 0.141, blue: 0.227, alpha: 1.0)  // #27243a
-        } else if hovered {
-            background = NSColor(red: 0.141, green: 0.157, blue: 0.216, alpha: 1.0)  // #242837
-        } else {
-            background = NSColor(red: 0.114, green: 0.129, blue: 0.173, alpha: 1.0)  // #1d212c
-        }
-        card.layer?.borderColor = border.cgColor
-        card.layer?.backgroundColor = background.cgColor
+        // The tile stays dark: its sample is drawn in the palette's ink.
+        card.layer?.borderColor = (selected ? NSColor.controlAccentColor
+                                   : hovered ? .systemGray
+                                   : NSColor(red: 0.204, green: 0.224, blue: 0.286, alpha: 1.0)).cgColor
+        card.layer?.borderWidth = selected ? 2 : 1
+        card.setAccessibilitySelected(selected)
     }
 
     func behaviourPane() -> NSView {
         let pane = paneStack()
 
-        pane.addArrangedSubview(sectionHeading("Terminal behavior", description: "Preferences apply to new and open terminals"))
-
         cursorSegments.target = self
         cursorSegments.action = #selector(cursorShapeChanged(_:))
-        cursorSegments.segmentStyle = .rounded
         for index in 0..<cursorSegments.segmentCount {
             cursorSegments.setWidth(74, forSegment: index)
         }
-        let cursorRow = inlineRow(title: "Cursor shape", help: "Programs can temporarily change the cursor.", control: cursorSegments)
-        pane.addArrangedSubview(cursorRow)
-        cursorRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
-
         blinkToggle.target = self
         blinkToggle.action = #selector(blinkChanged(_:))
-        blinkToggle.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            blinkToggle.widthAnchor.constraint(equalToConstant: 31),
-            blinkToggle.heightAnchor.constraint(equalToConstant: 18),
-        ])
-        let blinkRow = inlineRow(title: "Blinking cursor", help: "Only blinks in the focused pane.", control: blinkToggle)
-        pane.addArrangedSubview(blinkRow)
-        blinkRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
-
         scrollbackField.target = self
         scrollbackField.action = #selector(scrollbackTyped(_:))
         scrollbackField.alignment = .right
-        scrollbackField.translatesAutoresizingMaskIntoConstraints = false
         scrollbackField.widthAnchor.constraint(equalToConstant: 100).isActive = true
-        let scrollbackRow = inlineRow(title: "Scrollback", help: "Maximum history retained above the screen.", control: scrollbackField)
-        pane.addArrangedSubview(scrollbackRow)
-        scrollbackRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
-
         confirmToggle.target = self
         confirmToggle.action = #selector(confirmChanged(_:))
-        confirmToggle.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            confirmToggle.widthAnchor.constraint(equalToConstant: 31),
-            confirmToggle.heightAnchor.constraint(equalToConstant: 18),
-        ])
-        let confirmRow = inlineRow(title: "Confirm before closing", help: "Warn when a command is still running.", control: confirmToggle)
-        pane.addArrangedSubview(confirmRow)
-        confirmRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
-
         shellIntegrationToggle.target = self
         shellIntegrationToggle.action = #selector(shellIntegrationChanged(_:))
-        shellIntegrationToggle.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            shellIntegrationToggle.widthAnchor.constraint(equalToConstant: 31),
-            shellIntegrationToggle.heightAnchor.constraint(equalToConstant: 18),
-        ])
-        let integrationRow = inlineRow(title: "Shell integration",
-                                       help: "Command History and notifications. New tabs only (zsh).",
-                                       control: shellIntegrationToggle)
-        pane.addArrangedSubview(integrationRow)
-        integrationRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
+        updateCheckToggle.target = self
+        updateCheckToggle.action = #selector(updateCheckChanged(_:))
 
+        pane.addArrangedSubview(formGrid([
+            ("Cursor shape", cursorSegments),
+            ("", blinkToggle),
+            ("", note("Programs can change the cursor for a while. It blinks in the focused pane only.")),
+            ("Scrollback lines", scrollbackField),
+            ("", confirmToggle),
+            ("", note("Warns when a command is still running.")),
+            ("", shellIntegrationToggle),
+            ("", note("Command History and notifications. New tabs only (zsh).")),
+            ("", updateCheckToggle),
+            ("", note("Asks GitHub once every 24 hours. Nothing is downloaded or installed.")),
+        ]))
         return pane
     }
 
     func keyboardPane() -> NSView {
         let pane = paneStack()
 
-        pane.addArrangedSubview(sectionHeading("Application shortcuts", description: "Click a shortcut and press a new combination. Other keys continue to your shell."))
+        pane.addArrangedSubview(note("Click a shortcut and press a new combination. "
+                                     + "Other keys continue to your shell."))
 
-        shortcutFilter.placeholderString = "⌕  Filter commands"
+        shortcutFilter.placeholderString = "Filter commands"
         shortcutFilter.sendsSearchStringImmediately = true
         shortcutFilter.delegate = self
-        shortcutFilter.translatesAutoresizingMaskIntoConstraints = false
-        shortcutFilter.wantsLayer = true
-        shortcutFilter.layer?.cornerRadius = 6
-        shortcutFilter.layer?.borderWidth = 1
-        shortcutFilter.layer?.borderColor = NSColor(red: 0.204, green: 0.224, blue: 0.286, alpha: 1.0).cgColor  // #343949
-        shortcutFilter.layer?.backgroundColor = NSColor(red: 0.114, green: 0.129, blue: 0.173, alpha: 1.0).cgColor  // #1d212c
-        shortcutFilter.cell?.backgroundStyle = .emphasized
         pane.addArrangedSubview(shortcutFilter)
         shortcutFilter.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
 
-        shortcutFilterEmpty.font = .systemFont(ofSize: 14)
-        shortcutFilterEmpty.textColor = NSColor(red: 0.682, green: 0.706, blue: 0.761, alpha: 1.0)  // #aeb4c2
+        shortcutFilterEmpty.textColor = .secondaryLabelColor
         shortcutFilterEmpty.isHidden = true
         pane.addArrangedSubview(shortcutFilterEmpty)
 
         keyboardRows.removeAll()
 
-        // Create a bordered list container (like .shortcut-list in concept)
-        let listContainer = NSView()
-        listContainer.wantsLayer = true
-        listContainer.layer?.borderWidth = 1
-        listContainer.layer?.borderColor = NSColor(red: 0.188, green: 0.212, blue: 0.275, alpha: 1.0).cgColor  // #303646
-        listContainer.layer?.cornerRadius = 8
-        listContainer.translatesAutoresizingMaskIntoConstraints = false
-
         let listStack = NSStackView()
         listStack.orientation = .vertical
         listStack.alignment = .leading
         listStack.spacing = 0
-        listStack.translatesAutoresizingMaskIntoConstraints = false
-        listContainer.addSubview(listStack)
-        NSLayoutConstraint.activate([
-            listStack.leadingAnchor.constraint(equalTo: listContainer.leadingAnchor),
-            listStack.trailingAnchor.constraint(equalTo: listContainer.trailingAnchor),
-            listStack.topAnchor.constraint(equalTo: listContainer.topAnchor),
-            listStack.bottomAnchor.constraint(equalTo: listContainer.bottomAnchor),
-        ])
 
-        var first = true
         for (command, shortcut) in Command.bindings() {
             let field = ShortcutCaptureButton(title: shortcut?.display ?? "Record", target: self,
                                                action: #selector(shortcutRecordRequested(_:)))
             field.identifier = NSUserInterfaceItemIdentifier(command.rawValue)
             field.setAccessibilityLabel("\(command.title) shortcut")
             field.setAccessibilityHelp("Click, then press a modifier and key combination to record a shortcut.")
-            field.translatesAutoresizingMaskIntoConstraints = false
             field.widthAnchor.constraint(equalToConstant: 120).isActive = true
             shortcutFields[command] = field
 
-            let restore = SmallButton(title: "Default", target: self, action: #selector(shortcutRestoreDefault(_:)))
+            let restore = NSButton(title: "Default", target: self, action: #selector(shortcutRestoreDefault(_:)))
             restore.identifier = NSUserInterfaceItemIdentifier(command.rawValue)
-            restore.layer?.cornerRadius = 5
+            restore.setAccessibilityLabel("Restore default shortcut for \(command.title)")
 
             let controls = NSStackView(views: [field, restore])
-            controls.orientation = .horizontal
             controls.spacing = 6
+            controls.translatesAutoresizingMaskIntoConstraints = false
 
             let rowView = NSView()
             rowView.translatesAutoresizingMaskIntoConstraints = false
 
-            let infoStack = NSStackView()
+            let infoStack = NSStackView(views: [NSTextField(labelWithString: command.title),
+                                                caption(command.explanation)])
             infoStack.orientation = .vertical
             infoStack.alignment = .leading
             infoStack.spacing = 2
             infoStack.translatesAutoresizingMaskIntoConstraints = false
 
-            let nameLabel = NSTextField(labelWithString: command.title)
-            nameLabel.font = .systemFont(ofSize: 14)
-            nameLabel.textColor = NSColor(red: 0.886, green: 0.898, blue: 0.929, alpha: 1.0)  // #e2e5ed
-            let descLabel = NSTextField(labelWithString: command.explanation)
-            descLabel.font = .systemFont(ofSize: 14)
-            descLabel.textColor = NSColor(red: 0.639, green: 0.671, blue: 0.741, alpha: 1.0)  // #a3acc0
-            infoStack.addArrangedSubview(nameLabel)
-            infoStack.addArrangedSubview(descLabel)
-
             rowView.addSubview(infoStack)
             rowView.addSubview(controls)
 
             NSLayoutConstraint.activate([
-                infoStack.leadingAnchor.constraint(equalTo: rowView.leadingAnchor, constant: 10),
+                infoStack.leadingAnchor.constraint(equalTo: rowView.leadingAnchor),
                 infoStack.centerYAnchor.constraint(equalTo: rowView.centerYAnchor),
-                infoStack.widthAnchor.constraint(equalTo: rowView.widthAnchor, multiplier: 0.7),
+                infoStack.widthAnchor.constraint(equalTo: rowView.widthAnchor, multiplier: 0.65),
 
-                controls.trailingAnchor.constraint(equalTo: rowView.trailingAnchor, constant: -10),
+                controls.trailingAnchor.constraint(equalTo: rowView.trailingAnchor),
                 controls.centerYAnchor.constraint(equalTo: rowView.centerYAnchor),
 
                 rowView.heightAnchor.constraint(equalToConstant: 43),
             ])
 
-            // Add border separator
-            if !first {
-                let separator = NSBox()
-                separator.boxType = .separator
-                separator.translatesAutoresizingMaskIntoConstraints = false
-                listContainer.addSubview(separator, positioned: .below, relativeTo: listStack.arrangedSubviews.last!)
+            // Inside the row, so filtering hides the line with it.
+            if !listStack.arrangedSubviews.isEmpty {
+                let line = separator()
+                rowView.addSubview(line)
                 NSLayoutConstraint.activate([
-                    separator.leadingAnchor.constraint(equalTo: listContainer.leadingAnchor),
-                    separator.trailingAnchor.constraint(equalTo: listContainer.trailingAnchor),
-                    separator.topAnchor.constraint(equalTo: listStack.arrangedSubviews.last!.bottomAnchor),
-                    separator.heightAnchor.constraint(equalToConstant: 1),
+                    line.topAnchor.constraint(equalTo: rowView.topAnchor),
+                    line.leadingAnchor.constraint(equalTo: rowView.leadingAnchor),
+                    line.trailingAnchor.constraint(equalTo: rowView.trailingAnchor),
                 ])
             }
-            first = false
 
             listStack.addArrangedSubview(rowView)
             rowView.widthAnchor.constraint(equalTo: listStack.widthAnchor).isActive = true
             keyboardRows[command] = rowView
         }
 
-        pane.addArrangedSubview(listContainer)
-        listContainer.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
+        pane.addArrangedSubview(listStack)
+        listStack.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
 
-        shortcutWarning.font = .systemFont(ofSize: 14)
+        shortcutWarning.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         pane.addArrangedSubview(shortcutWarning)
         return pane
     }
@@ -639,95 +466,28 @@ extension SettingsWindowController {
     func shellPane() -> NSView {
         let pane = paneStack()
 
-        pane.addArrangedSubview(sectionHeading("Default shell", description: "Applied to new tabs and windows"))
-
         shellPopup.target = self
         shellPopup.action = #selector(shellChanged(_:))
-        shellPopup.translatesAutoresizingMaskIntoConstraints = false
         shellPopup.widthAnchor.constraint(equalToConstant: 280).isActive = true
-        let shellRow = inlineRow(title: "Detected shells", help: "Choose a shell installed on this Mac", control: shellPopup)
-        pane.addArrangedSubview(shellRow)
-        shellRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
-
-        pane.addArrangedSubview(sectionHeading("Custom executable", description: "For shells not listed above, enter an absolute path to the executable."))
 
         shellPathField.placeholderString = "/opt/homebrew/bin/fish"
-        shellPathField.translatesAutoresizingMaskIntoConstraints = false
-        shellPathField.widthAnchor.constraint(equalToConstant: 210).isActive = true
-        shellPathField.wantsLayer = true
-        shellPathField.layer?.cornerRadius = 6
-        shellPathField.layer?.borderWidth = 1
-        shellPathField.layer?.borderColor = NSColor(red: 0.216, green: 0.239, blue: 0.302, alpha: 1.0).cgColor  // #373d4d
-        shellPathField.layer?.backgroundColor = NSColor(red: 0.125, green: 0.141, blue: 0.188, alpha: 1.0).cgColor  // #202430
-        shellPathField.font = .systemFont(ofSize: 14)
-        shellPathField.textColor = NSColor(red: 0.875, green: 0.890, blue: 0.929, alpha: 1.0)  // #dfe3ec
-
-        let validateButton = SmallButton(title: "Validate", target: self, action: #selector(useCustomShell(_:)))
-
-        let pathStack = NSStackView(views: [shellPathField, validateButton])
-        pathStack.orientation = .horizontal
+        shellPathField.widthAnchor.constraint(equalToConstant: 224).isActive = true
+        shellPathField.setAccessibilityLabel("Custom shell path")
+        let use = NSButton(title: "Use", target: self, action: #selector(useCustomShell(_:)))
+        let pathStack = NSStackView(views: [shellPathField, use])
         pathStack.spacing = 7
-        pathStack.translatesAutoresizingMaskIntoConstraints = false
 
-        let pathRow = inlineRow(title: "Executable path", help: "Absolute path to an executable file", control: pathStack)
-        pane.addArrangedSubview(pathRow)
-        pathRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -40).isActive = true
+        // Carries the result of "Use", so a rejected path says why.
+        shellNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        shellNote.lineBreakMode = .byWordWrapping
+        shellNote.maximumNumberOfLines = 0
+        shellNote.preferredMaxLayoutWidth = 360
 
-        // Status row
-        let statusRow = NSView()
-        statusRow.translatesAutoresizingMaskIntoConstraints = false
-        statusRow.wantsLayer = true
-        statusRow.layer?.borderWidth = 1
-        statusRow.layer?.borderColor = NSColor(red: 0.188, green: 0.212, blue: 0.275, alpha: 1.0).cgColor  // #303646
-        statusRow.layer?.backgroundColor = NSColor(red: 0.114, green: 0.129, blue: 0.173, alpha: 1.0).cgColor  // #1d212c
-        statusRow.layer?.cornerRadius = 7
-
-        let statusStack = NSStackView()
-        statusStack.orientation = .horizontal
-        statusStack.distribution = .fill
-        statusStack.alignment = .centerY
-        statusStack.spacing = 12
-        statusStack.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
-        statusStack.translatesAutoresizingMaskIntoConstraints = false
-        statusRow.addSubview(statusStack)
-        NSLayoutConstraint.activate([
-            statusStack.leadingAnchor.constraint(equalTo: statusRow.leadingAnchor),
-            statusStack.trailingAnchor.constraint(equalTo: statusRow.trailingAnchor),
-            statusStack.topAnchor.constraint(equalTo: statusRow.topAnchor),
-            statusStack.bottomAnchor.constraint(equalTo: statusRow.bottomAnchor),
-        ])
-
-        let statusLabelStack = NSStackView()
-        statusLabelStack.orientation = .vertical
-        statusLabelStack.alignment = .leading
-        statusLabelStack.spacing = 2
-        let statusTitle = NSTextField(labelWithString: "Existing sessions won't be interrupted")
-        statusTitle.font = .systemFont(ofSize: 13, weight: .medium)
-        statusTitle.textColor = NSColor(red: 0.886, green: 0.898, blue: 0.929, alpha: 1.0)  // #e2e5ed
-        let statusHelp = NSTextField(labelWithString: "The new shell is used next time you open a tab or window.")
-        statusHelp.font = .systemFont(ofSize: 12)
-        statusHelp.textColor = NSColor(red: 0.639, green: 0.671, blue: 0.741, alpha: 1.0)  // #a3acc0
-        statusLabelStack.addArrangedSubview(statusTitle)
-        statusLabelStack.addArrangedSubview(statusHelp)
-
-        let statusDot = NSView()
-        statusDot.wantsLayer = true
-        statusDot.layer?.cornerRadius = 3
-        statusDot.layer?.backgroundColor = NSColor(red: 0.471, green: 0.859, blue: 0.631, alpha: 1.0).cgColor  // #78dba2
-        statusDot.translatesAutoresizingMaskIntoConstraints = false
-        statusDot.widthAnchor.constraint(equalToConstant: 6).isActive = true
-        statusDot.heightAnchor.constraint(equalToConstant: 6).isActive = true
-
-        statusStack.addArrangedSubview(statusLabelStack)
-        statusStack.addArrangedSubview(NSView()) // spacer
-        statusStack.addArrangedSubview(statusDot)
-
-        pane.addArrangedSubview(statusRow)
-        // The status bar carries two lines of text; give it the full content
-        // width rather than the narrower column the small rows use, so neither
-        // line has to wrap into a cramped block.
-        statusRow.widthAnchor.constraint(equalTo: pane.widthAnchor, constant: -20).isActive = true
-
+        pane.addArrangedSubview(formGrid([
+            ("Shell", shellPopup),
+            ("Custom path", pathStack),
+            ("", shellNote),
+        ]))
         return pane
     }
 }

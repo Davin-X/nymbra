@@ -89,14 +89,33 @@ func runWindowTest(configuration: Configuration) -> Bool { // swiftlint:disable:
 
     let quitSaves = quittingSavesTheLastChange(configuration: quiet)
 
+    let noticeFits = updateNoticeFitsNarrowWindow(second)
+
     print("window-test\tclosed=\(first.isClosed) reopened=\(second !== first) "
           + "shellAlive=\(alive) ranCommand=\(ran) minSize=\(flag(hasFloor)) cancelKept=\(flag(cancelKept)) "
           + "quitAsks=\(flag(quitAsks)) exitFocus=\(flag(exitFocus)) quitSaves=\(flag(quitSaves)) "
+          + "noticeFits=\(flag(noticeFits)) "
           + "floor=\(Int(declared.width))x\(Int(declared.height)) grid=\(floorGrid.cols)x\(floorGrid.rows)")
 
     for pane in first.panes.values { pane.terminal.terminate() }
     for pane in second.panes.values { pane.terminal.terminate() }
-    return ran && alive && hasFloor && cancelKept && quitAsks && exitFocus && quitSaves
+    return ran && alive && hasFloor && cancelKept && quitAsks && exitFocus && quitSaves && noticeFits
+}
+
+/// The update notice with a long path and command, at the narrowest window.
+private func updateNoticeFitsNarrowWindow(_ window: TerminalWindow) -> Bool {
+    let width = window.window.contentMinSize.width
+    window.window.setContentSize(NSSize(width: width, height: window.window.contentMinSize.height))
+    let bar = window.pathBar
+    bar.showUpdate("9.9.9")
+    bar.update(path: "/tmp", crumbs: ["~", "development", "a-rather-long-project-name", "Sources"],
+               status: .running("terraform-provider"), shell: "zsh", paletteShortcut: "⇧⌘P")
+    bar.layoutSubtreeIfNeeded()
+    let frames = bar.subviews.filter { !$0.isHidden && $0.frame.height > 1 }
+        .map(\.frame).sorted { $0.minX < $1.minX }
+    let apart = zip(frames, frames.dropFirst()).allSatisfy { $0.maxX <= $1.minX + 0.5 }
+    let path = bar.subviews.compactMap { $0 as? NSButton }.map(\.frame.width).first ?? 0
+    return apart && path >= 80 && bar.frame.width <= width && (frames.last?.maxX ?? 0) <= width
 }
 
 /// A setting changed just before quitting is still waiting out its debounce.

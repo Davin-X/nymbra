@@ -16,6 +16,7 @@ func configurationSuite(_ h: Harness) {
             "closing a session that is still running is confirmed by default")
     h.equal(defaults.behaviour.shellIntegration, false,
             "shell integration is off until it is asked for")
+    h.equal(defaults.behaviour.checkForUpdates, true, "the daily update check is on until turned off")
     h.equal(defaults.behaviour.notifyAfterSeconds, 10,
             "a finished command is announced once it has taken ten seconds")
     h.equal(defaults.colours.preset, .dark, "the default preset is dark")
@@ -133,13 +134,19 @@ func configurationSuite(_ h: Harness) {
 
     // MARK: Files that are wrong, and must still not stop the app
 
+    var unreadable = defaults
+    unreadable.behaviour.checkForUpdates = false
     withConfiguration("{not json") { result in
-        h.equal(result.configuration, defaults, "invalid JSON falls back to the defaults")
+        h.equal(result.configuration, unreadable, "invalid JSON falls back to the defaults, asking nobody")
         h.equal(result.warnings.count, 1, "invalid JSON is reported")
     }
 
+    withConfiguration(#"{"behaviour":{"checkForUpdates":"false"}}"#) { result in
+        h.equal(result.configuration.behaviour.checkForUpdates, false, "an unreadable off switch stays off")
+    }
+
     withConfiguration("[1, 2, 3]") { result in
-        h.equal(result.configuration, defaults, "a JSON array is not a configuration")
+        h.equal(result.configuration, unreadable, "a JSON array is not a configuration")
         h.equal(result.warnings.count, 1, "a JSON array is reported")
     }
 

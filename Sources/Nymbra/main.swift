@@ -157,6 +157,7 @@ app.delegate = delegate
 // `posix_spawn` (ADR-0007) there is no reason for it, and one path is one path to
 // get wrong.
 controller.start()
+controller.startAutomaticUpdateChecks()
 
 app.activate(ignoringOtherApps: true)
 app.run()

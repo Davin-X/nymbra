@@ -150,6 +150,10 @@ public struct Configuration: Codable, Equatable, Sendable {
         /// cannot tell a finished command from a slow one.
         public var notifyAfterSeconds = Behaviour.defaultNotifyAfterSeconds
 
+        /// Ask GitHub once a day whether there is a newer release. It only ever
+        /// says so: nothing is downloaded or installed.
+        public var checkForUpdates = true
+
         public init() {}
 
         public init(from decoder: Decoder) throws {
@@ -160,6 +164,8 @@ public struct Configuration: Codable, Equatable, Sendable {
             confirmBeforeClosingRunningSession =
                 container.orDefault(.confirmBeforeClosingRunningSession, true)
             shellIntegration = container.orDefault(.shellIntegration, false)
+            // A value that is there but unreadable was most likely meant as off.
+            checkForUpdates = container.orDefault(.checkForUpdates, !container.contains(.checkForUpdates))
             notifyAfterSeconds = container.orDefault(.notifyAfterSeconds,
                                                      Behaviour.defaultNotifyAfterSeconds)
         }
@@ -262,8 +268,11 @@ public struct Configuration: Codable, Equatable, Sendable {
         }
 
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            // It may be where the update check was turned off, so do not ask.
+            var configuration = Configuration()
+            configuration.behaviour.checkForUpdates = false
             return LoadResult(
-                configuration: Configuration(),
+                configuration: configuration,
                 warnings: ["\(url.lastPathComponent) is not a JSON object; using the defaults"]
             )
         }

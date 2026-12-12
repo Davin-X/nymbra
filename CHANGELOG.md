@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Command History…** (⌘⇧H, View menu and Command Palette) searches the
   commands your shell ran, with exit status, duration and folder. Return types
   the chosen line at the prompt without running it. It needs shell integration.
+- Once a day Nymbra asks GitHub whether there is a newer release and shows
+  **↓ Update** under the tabs. It never downloads or installs anything.
+  It is on by default; turn it off in Settings → Behavior.
 - A **Shell integration** switch in Settings → Behavior (off by default, zsh
   only, applies to new tabs), so it no longer takes a settings file edit.
 
@@ -21,12 +24,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   palette.
 - ⌘K clears the screen as well as the scrollback, keeping the current line, or
   the whole prompt when shell integration marks it.
+- Settings uses standard macOS controls and colours: it follows light and dark
+  mode, and selections use your Mac's accent colour instead of purple.
 - Settings uses the standard macOS toolbar tabs in place of its own sidebar,
   header and footer. Close it with the red button or ⌘W; "Reset all" and "Show
   settings file" are on the Advanced tab.
 
 ### Fixed
 
+- An invalid custom shell path in Settings now says why, instead of only
+  beeping.
 - ⌘W and Close Tab with Settings in front close Settings, not the pane or tab
   behind it.
 - The Command Palette and Command History show the selected row clearly, close
