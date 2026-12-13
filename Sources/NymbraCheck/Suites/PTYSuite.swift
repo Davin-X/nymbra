@@ -253,7 +253,12 @@ func ptySuite(_ h: Harness) {
         // A job in the foreground gets its own process group — unless the shell
         // never got a controlling terminal, in which case it stays in the
         // shell's group and this is the assertion that notices.
-        ptyWrite(pty.master, Array("sleep 30\n".utf8))
+        // It announces itself first: a group exists before its program has reset
+        // the shell's signal handlers, and a Ctrl+C sent in that gap is lost.
+        // The quotes keep the echoed command line from matching the marker.
+        ptyWrite(pty.master, Array("sh -c 'echo NYMBRA_JOB\"\"_UP; exec sleep 30'\n".utf8))
+        h.expect(readUntil(pty.master, marker: "NYMBRA_JOB_UP", timeout: 5).contains("NYMBRA_JOB_UP"),
+                 "the job started")
         let job = waitForGroup(pty.master, timeout: 3) { $0 != pty.pid }
         h.expect(job != nil, "a running job is put in its own process group")
 
