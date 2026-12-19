@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- In a split, the panes without the keyboard are dimmed.
+- Pasting text with a line break shows it and asks first, except in full-screen
+  programs and for one copied line at a prompt that cannot run it.
+
 ## [0.3.0] — 2026-12-12
 
 ### Added

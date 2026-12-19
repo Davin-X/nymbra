@@ -102,6 +102,8 @@ final class TermView: NSView {
     var isFocused = true {
         didSet {
             guard isFocused != oldValue else { return }
+            // The other panes of a split recede, unless the person asked for more contrast.
+            alphaValue = isFocused || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? 1 : 0.65
             updateBlinkTimer()
             needsDisplay = true
         }
@@ -1078,6 +1080,8 @@ final class TermView: NSView {
 
     func pasteFromPasteboard() {
         guard let text = NSPasteboard.general.string(forType: .string) else { return }
+        if let preview = screen.pastePreview(text),  // asks even when bracketed, to show what is coming
+           !confirm(what: "Paste text with line breaks?", detail: preview, action: "Paste") { return }
         onInput?(screen.pasteBytes(text))
     }
 
