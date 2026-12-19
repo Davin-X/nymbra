@@ -34,6 +34,14 @@ func screenSuite(_ h: Harness) {
     pasting.bracketedPaste = true
     h.equal(pasting.pasteBytes("x\u{1B}[201~rm"), Array("\u{1B}[200~x[201~rm\u{1B}[201~".utf8),
             "pasted text cannot close the bracket")
+    h.equal(pasting.pastePreview("ls"), nil, "one line pastes without asking")
+    h.equal(pasting.pastePreview("ls\r\n"), nil, "one copied line cannot run when bracketed")
+    h.equal(Screen(rows: 2, cols: 10).pastePreview("ls\n"), "ls", "unbracketed, its line break would run it")
+    h.equal(pasting.pastePreview("a\r\n\nb"), "a\n\nb", "blank lines are shown")
+    h.equal(pasting.pastePreview(String(repeating: "x\n", count: 12))?.hasSuffix("… and 2 more lines"), true,
+            "a long paste is cut short")
+    let long = "curl " + String(repeating: "a", count: 300) + "; rm -rf x\nls"
+    h.equal(pasting.pastePreview(long)?.hasSuffix("; rm -rf x\nls"), true, "the end of a long line still shows")
 
     h.suite("Screen")
 
