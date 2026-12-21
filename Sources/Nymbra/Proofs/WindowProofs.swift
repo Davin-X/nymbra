@@ -84,6 +84,7 @@ func runWindowTest(configuration: Configuration) -> Bool { // swiftlint:disable:
         && floorGrid.rows >= 10 && floorGrid.cols >= 30
 
     let cancelKept = cancellingPaneCloseDoesNothing(configuration: configuration)
+    let pasteKept = cancellingPasteSendsNothing(configuration: quiet)
     let quitAsks = quittingAsksOnce(configuration: configuration)
     let exitFocus = exitingPaneLeavesFocusAlone(configuration: quiet)
 
@@ -94,12 +95,12 @@ func runWindowTest(configuration: Configuration) -> Bool { // swiftlint:disable:
     print("window-test\tclosed=\(first.isClosed) reopened=\(second !== first) "
           + "shellAlive=\(alive) ranCommand=\(ran) minSize=\(flag(hasFloor)) cancelKept=\(flag(cancelKept)) "
           + "quitAsks=\(flag(quitAsks)) exitFocus=\(flag(exitFocus)) quitSaves=\(flag(quitSaves)) "
-          + "noticeFits=\(flag(noticeFits)) "
+          + "noticeFits=\(flag(noticeFits)) pasteKept=\(flag(pasteKept)) "
           + "floor=\(Int(declared.width))x\(Int(declared.height)) grid=\(floorGrid.cols)x\(floorGrid.rows)")
 
     for pane in first.panes.values { pane.terminal.terminate() }
     for pane in second.panes.values { pane.terminal.terminate() }
-    return ran && alive && hasFloor && cancelKept && quitAsks && exitFocus && quitSaves && noticeFits
+    return ran && alive && hasFloor && cancelKept && quitAsks && exitFocus && quitSaves && noticeFits && pasteKept
 }
 
 /// The update notice with a long path and command, at the narrowest window.
@@ -180,6 +181,33 @@ private func pump(until condition: () -> Bool) -> Bool {
 private func startSleep(_ terminal: Terminal) -> Bool {
     terminal.send("sleep 30\n")
     return pump { terminal.hasForegroundJob }
+}
+
+/// A paste with a line break, answered Cancel, sends nothing; answered Paste, it goes.
+private func cancellingPasteSendsNothing(configuration: Configuration) -> Bool {
+    var questions: [String] = []
+    confirmAnswer = { questions.append($0); return false }
+    defer { confirmAnswer = nil }
+
+    let controller = AppController(configuration: configuration)
+    guard let window = controller.makeWindow(), let view = window.focusedView else { return false }
+    defer { for pane in window.panes.values { pane.terminal.terminate() } }
+
+    let clipboard = NSPasteboard.general.string(forType: .string)
+    defer {
+        NSPasteboard.general.clearContents()
+        if let clipboard { NSPasteboard.general.setString(clipboard, forType: .string) }
+    }
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString("echo one\necho two", forType: .string)
+
+    var sent: [UInt8] = []
+    view.onInput = { sent += $0 }
+    view.pasteFromPasteboard()
+    let cancelled = sent.isEmpty && questions.count == 1
+    confirmAnswer = { _ in true }
+    view.pasteFromPasteboard()
+    return cancelled && !sent.isEmpty
 }
 
 /// ⌘Q with a command running only in a background tab of the older of two windows:

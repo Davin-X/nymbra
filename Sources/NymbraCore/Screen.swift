@@ -123,6 +123,22 @@ public final class Screen {
         return Array("\u{1B}[200~".utf8) + bytes.filter { $0 != 0x1B } + Array("\u{1B}[201~".utf8)
     }
 
+    /// What to show before a paste that has a line break, or `nil` to paste straight away.
+    /// A full-screen program is an editor or pager, where many lines are expected.
+    public func pastePreview(_ text: String) -> String? {
+        // Bracketed, a lone line break at the end runs nothing: one copied line needs no question.
+        let body = bracketedPaste ? text.dropLast() : text[...]
+        guard !altScreenActive, body.contains(where: \.isNewline) else { return nil }
+        var lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        if lines.last?.isEmpty == true { lines.removeLast() }
+        var shown = lines.prefix(10).map {
+            // Cut in the middle: what a command does at its end must show.
+            $0.count > 200 ? "\($0.prefix(120))…\($0.suffix(79))" : String($0)
+        }
+        if lines.count > shown.count { shown.append("… and \(lines.count - shown.count) more lines") }
+        return shown.joined(separator: "\n")
+    }
+
     /// The character sets selectable with `ESC ( x` / `ESC ) x`.
     public enum Charset: Equatable {
         case ascii
