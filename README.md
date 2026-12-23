@@ -27,7 +27,7 @@
 
 Nymbra is the terminal you leave open all day. It knows which folder each tab is in and what is running there, tells you when a long command finishes in a tab you aren't looking at, and stays out of the way the rest of the time. It is a single native app built only on Apple's frameworks, so there is nothing else to install and nothing phoning home.
 
-> **Status: 0.3.0, early.** Nymbra runs your login shell, full-screen programs like vim, htop and lazygit, tabs and splits, and search. It is not yet a full replacement for iTerm2 or Ghostty: a Metal renderer and jobs that keep running after you quit are still to come. See the [roadmap](#roadmap).
+> **Status: 0.4.0, early.** Nymbra runs your login shell, full-screen programs like vim, htop and lazygit, tabs and splits, and search. It is not yet a full replacement for iTerm2 or Ghostty: a Metal renderer and jobs that keep running after you quit are still to come. See the [roadmap](#roadmap).
 
 ## Contents
 
