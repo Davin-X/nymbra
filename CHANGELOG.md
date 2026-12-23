@@ -7,8 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Quitting and reopening Nymbra brings back your windows, tabs, tab names, splits
+  and folders, each with a new shell. Commands that were running, scrollback, and
+  window size and position are not restored. The list is kept in `session.json`
+  in Nymbra's support folder.
+
 ### Changed
 
+- A new window opens a little below and to the right of the last one, not
+  exactly on top of it.
 - In a split, the panes without the keyboard are dimmed.
 - Pasting text with a line break shows it and asks first, except in full-screen
   programs and for one copied line at a prompt that cannot run it.

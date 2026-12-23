@@ -5,7 +5,7 @@ import Foundation
 /// An opaque value rather than an array index: a layout rearranges itself when a
 /// pane is closed, and an index that means pane 2 before a close and pane 1 after
 /// it is how a view ends up drawing another pane's screen.
-public struct PaneID: Hashable, Sendable, CustomStringConvertible {
+public struct PaneID: Hashable, Codable, Sendable, CustomStringConvertible {
     public let raw: Int
 
     public init(_ raw: Int) {
@@ -53,7 +53,7 @@ public struct PaneFrame: Equatable, Sendable {
 /// is a layout whose root is a leaf, which is what makes "the last pane" fall out
 /// of the arithmetic instead of needing a rule.
 public struct PaneLayout: Equatable, Sendable {
-    public enum Axis: Equatable, Sendable {
+    public enum Axis: Equatable, Codable, Sendable {
         /// A vertical divider: one pane left, one right. In the menu, "Split Right".
         case sideBySide
         /// A horizontal divider: one pane above, one below. In the menu, "Split Down".
@@ -67,7 +67,7 @@ public struct PaneLayout: Equatable, Sendable {
         case second
     }
 
-    public indirect enum Node: Equatable, Sendable {
+    public indirect enum Node: Equatable, Codable, Sendable {
         case pane(PaneID)
         case split(axis: Axis, fraction: Double, first: Node, second: Node)
     }

@@ -146,6 +146,8 @@ jobs:
             || { echo "::error::tabs did not work"; exit 1; }
           grep -q "reordered=1" tabs.out \
             || { echo "::error::tab reorder did not work"; exit 1; }
+          grep -q "restore-test.* ok$" tabs.out \
+            || { echo "::error::tabs, splits or folders did not come back after a relaunch"; exit 1; }
           echo "Tabs passed"
 
       # The palette, driven with real key events. This catches two things review

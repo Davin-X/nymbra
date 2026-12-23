@@ -106,7 +106,7 @@ if CommandLine.arguments.contains("--split-test") {
 // Tabs, asserted the way they are used: a strip that is there, tabs that can be
 // made and closed, and a shell in each that no other tab can disturb.
 if CommandLine.arguments.contains("--tabs-test") {
-    exit(runTabsTest(configuration: settings) ? 0 : 1)
+    exit(runTabsTest(configuration: settings) && runRestoreTest(configuration: settings) ? 0 : 1)
 }
 
 // Composing text with an input method, and drawing a frame at once (DEC 2026).
@@ -156,7 +156,7 @@ app.delegate = delegate
 // because `forkpty` had to run before AppKit was initialised (ADR-0002); with
 // `posix_spawn` (ADR-0007) there is no reason for it, and one path is one path to
 // get wrong.
-controller.start()
+controller.start(session: Session.defaultURL)
 controller.startAutomaticUpdateChecks()
 
 app.activate(ignoringOtherApps: true)

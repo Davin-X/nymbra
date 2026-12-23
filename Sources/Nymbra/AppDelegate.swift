@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         controller.flushPendingSave()
+        controller.saveSession()
     }
 
     /// A Dock click, or `open` on the bundle, brings back a window: the one that
