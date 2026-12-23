@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-23
+
 ### Added
 
 - Quitting and reopening Nymbra brings back your windows, their size and position,
@@ -1057,7 +1059,8 @@ First scaffold. Not usable as a daily driver.
 - `--pty-test` headless smoke test, suitable for CI.
 - `Makefile` targets: `build`, `test`, `pty-test`, `check`, `clean`.
 
-[Unreleased]: https://github.com/Davin-X/nymbra/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Davin-X/nymbra/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Davin-X/nymbra/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Davin-X/nymbra/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Davin-X/nymbra/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Davin-X/nymbra/compare/v0.1.0...v0.2.0
