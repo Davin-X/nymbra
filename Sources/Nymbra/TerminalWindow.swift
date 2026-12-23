@@ -123,6 +123,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
         // window goes down to nothing and the shell is told it has one column,
         // which then redraws every line it prints into a strip one character wide.
         window.contentMinSize = NSSize(width: 420, height: 260)
+        if let frame = saved?.frame { place(at: frame) }
 
         contentView.addSubview(tabBar)
         contentView.addSubview(pathBar)
@@ -209,6 +210,20 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
         selectTab(first)
     }
 
+    /// Put a restored window where it was, or in the centre at its old size when
+    /// the monitor that showed its title bar is gone. `setFrame(from:)` is no
+    /// use here: it keeps the window on the screen it was made on.
+    private func place(at frame: NSRect) {
+        let titleBar = NSPoint(x: frame.midX, y: frame.maxY - 10)
+        if NSScreen.screens.contains(where: { $0.frame.contains(titleBar) }) {
+            window.setFrame(frame, display: false)
+        } else if let room = NSScreen.main?.visibleFrame.size {
+            window.setFrame(NSRect(x: 0, y: 0, width: min(frame.width, room.width),
+                                   height: min(frame.height, room.height)), display: false)
+            window.center()
+        }
+    }
+
     /// Whether a double-click here is on the title bar, the tab strip or the
     /// path bar. Buttons, the traffic lights among them, keep their clicks.
     func zoomsOnDoubleClick(at point: NSPoint) -> Bool {
@@ -252,7 +267,9 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
     var session: Session.Window {
         let ids = tabIDs
         return Session.Window(tabs: ids.compactMap { tabs[$0]?.session },
-                              selected: ids.firstIndex(of: focusedTab) ?? 0)
+                              selected: ids.firstIndex(of: focusedTab) ?? 0,
+                              // In full screen the frame is the whole screen's, not the window's.
+                              frame: window.styleMask.contains(.fullScreen) ? nil : window.frame)
     }
 
     private func addTab(workingDirectory: String? = nil, restoring saved: Session.Tab? = nil) -> Bool {

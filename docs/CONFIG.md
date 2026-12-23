@@ -149,9 +149,10 @@ Command names: `copy`, `paste`, `selectAll`, `clearBuffer`, `settings`,
 
 ## Open tabs
 
-Not a setting: Nymbra keeps the open windows' tabs, tab names, splits and folders
-in `session.json` in its support folder and reopens them at the next launch, each
-pane with a new shell. To start with one empty tab, close every window before
+Not a setting: Nymbra keeps the open windows' size and position, tabs, tab names,
+splits and folders in `session.json` in its support folder and reopens them at the next launch, each
+pane with a new shell. A window in full screen reopens at the
+default size. To start with one empty tab, close every window before
 quitting, or delete the file while Nymbra is closed.
 
 ## Example

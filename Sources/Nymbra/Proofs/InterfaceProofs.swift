@@ -669,7 +669,26 @@ private func mouseChecks(_ window: TerminalWindow) -> (passed: Bool, report: Str
     for col in [2, 2, 3] { view.mouseMoved(with: mouse(.mouseMoved, col, 1, in: view)) }
     let hovers = view.trackingAreas.contains { $0.options.contains(.mouseMoved) } && sent.count == 2
 
-    return (focuses && shiftSelects && follows && trackpad && hovers,
+    // ⌘-click opens a link, even while a program has the mouse.
+    show("\u{1B}chttps://nymbra.test/a\u{1B}[?1000h")
+    sent.removeAll()
+    var opened: [URL] = []
+    view.onOpenLink = { opened.append($0) }
+    view.mouseDown(with: mouse(.leftMouseDown, 4, 0, in: view, modifiers: .command))
+    view.mouseUp(with: mouse(.leftMouseUp, 4, 0, in: view, modifiers: .command))
+    let links = opened.map(\.absoluteString) == ["https://nymbra.test/a"] && sent.isEmpty
+
+    // Dropped files are typed, not run, and take the keyboard to their pane.
+    show("\u{1B}c")
+    sent.removeAll()
+    other.onFocus?()
+    let board = NSPasteboard.withUniqueName()
+    board.writeObjects([URL(fileURLWithPath: "/tmp/a b") as NSURL, URL(fileURLWithPath: "/tmp/c") as NSURL])
+    let drops = view.registeredDraggedTypes.contains(.fileURL) && view.insertFiles(from: board)
+        && sent == [Array("/tmp/a\\ b /tmp/c ".utf8)] && window.focusedView === view
+    board.releaseGlobally()
+
+    return (focuses && shiftSelects && follows && trackpad && hovers && links && drops,
             "focusClick=\(flag(focuses)) shiftSelect=\(flag(shiftSelects)) follows=\(flag(follows)) "
-            + "trackpad=\(flag(trackpad)) hover=\(flag(hovers))")
+            + "trackpad=\(flag(trackpad)) hover=\(flag(hovers)) link=\(flag(links)) drop=\(flag(drops))")
 }

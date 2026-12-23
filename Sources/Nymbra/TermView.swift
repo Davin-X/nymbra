@@ -18,6 +18,8 @@ final class TermView: NSView {
     /// A click landed here, so this pane should take the keyboard. Altitude rather
     /// than a decision: which pane is focused is the window's to say.
     var onFocus: (() -> Void)?
+    /// Opens a clicked web address. A property so the proofs do not open a browser.
+    var onOpenLink: (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     private let screen: Screen
 
@@ -150,6 +152,7 @@ final class TermView: NSView {
         self.rows = size.rows
 
         super.init(frame: frame)
+        registerForDraggedTypes([.fileURL])
         screen.scrollbackLimit = configuration.behaviour.scrollbackLines
         seenAppendedCount = screen.scrollback.appendedCount
 
@@ -913,6 +916,15 @@ final class TermView: NSView {
         // Told, not asked: the window decides which pane has the keyboard, and it
         // is the one that has to draw the change.
         onFocus?()
+        // Even when a program has the mouse: it could never be told about ⌘.
+        if event.modifierFlags.contains(.command),
+           let cell = cellPosition(at: convert(event.locationInWindow, from: nil)),
+           let link = screen.link(row: cell.row, col: cell.col, scrollOffset: scrollOffset) {
+            pressWasReported = false
+            dragAnchor = nil
+            onOpenLink(link)
+            return
+        }
         // Mouse reporting takes precedence over selection: when a program has
         // asked for mouse events, they go to the PTY, not to the highlight.
         // Shift is the person's way past it.
@@ -1083,6 +1095,26 @@ final class TermView: NSView {
         if let preview = screen.pastePreview(text),  // asks even when bracketed, to show what is coming
            !confirm(what: "Paste text with line breaks?", detail: preview, action: "Paste") { return }
         onInput?(screen.pasteBytes(text))
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
+
+    /// Files dropped here are typed as paths, to the pane they were dropped on.
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        insertFiles(from: sender.draggingPasteboard)
+    }
+
+    func insertFiles(from pasteboard: NSPasteboard) -> Bool {
+        let urls = pasteboard.readObjects(
+            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard let words = Screen.shellWords(urls.map(\.path)) else {
+            NSSound.beep()
+            return false
+        }
+        window?.makeFirstResponder(self)
+        onFocus?()
+        insertCommand(words)
+        return true
     }
 
     /// Type a line from the command history at the prompt, without running it.

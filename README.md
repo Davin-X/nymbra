@@ -47,6 +47,7 @@ Nymbra is the terminal you leave open all day. It knows which folder each tab is
 
 - **Knows where you are.** Tabs and the window are named after the folder or the running program (`aurora`, `vim`), never "Terminal". A thin path bar shows the folder and whether the shell is idle or busy; click it to open the folder in Finder.
 - **Tabs and splits.** Split right or down, move between panes from the keyboard, and drag tabs to reorder them. Every tab and pane has its own shell.
+- **Links and files.** <kbd>⌘</kbd>-click a web address to open it, and drop files from Finder to type their paths.
 - **Search the scrollback.** <kbd>⌘</kbd> <kbd>F</kbd> finds text in everything you have scrolled past, with match case, whole word and regular expressions. The current match stands out from the others.
 - **Hears when a command finishes.** With shell integration on, a long command that finishes in a background tab is announced, and clicking the notification brings that tab forward. A short attention list keeps what needs you, without a stream of alerts.
 - **Eight palettes that stay readable.** Dark, Ember, Fern, Violet, Light, Paper, Dawn and High contrast. Every colour clears WCAG AA (4.5:1) against its background. That's checked by the tests, and colours that programs pick are lifted to clear it too.

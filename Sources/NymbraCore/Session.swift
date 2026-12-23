@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// What a relaunch puts back: the windows, their tabs and splits, and the folder
@@ -32,10 +33,13 @@ public struct Session: Codable, Equatable, Sendable {
         /// In strip order.
         public var tabs: [Tab]
         public var selected: Int
+        /// Where the window was, in screen coordinates.
+        public var frame: CGRect?
 
-        public init(tabs: [Tab], selected: Int) {
+        public init(tabs: [Tab], selected: Int, frame: CGRect? = nil) {
             self.tabs = tabs
             self.selected = selected
+            self.frame = frame
         }
     }
 

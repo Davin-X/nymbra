@@ -26,7 +26,7 @@ is a bug — fix it in the same pull request.
 |---|---|---|
 | `CPTY` | `openpty()`, `posix_spawn()`, `TIOCSWINSZ`. C, and imports nothing of ours. | Darwin |
 | `NymbraSpawn` | `setsid()`, `TIOCSCTTY`, `dup2`, `execv`: the program that claims a shell's terminal and becomes it. An executable, not a library, exec'd in the child's place by `CPTY`. | Darwin |
-| `NymbraCore` | PTY lifecycle, VT parsing, screen model, scrollback, configuration, colour tables, selection. No UI. | Foundation, CPTY |
+| `NymbraCore` | PTY lifecycle, VT parsing, screen model, scrollback, configuration, colour tables, selection. No UI. | Foundation, CoreGraphics (`CGRect` only), CPTY |
 | `NymbraInput` | Keyboard mapping: a key press to the bytes a terminal sends, and the application's own commands and shortcuts. No UI. | Foundation |
 | `Nymbra` | Window, settings window, menu bar, input, rendering. | AppKit, CoreText, Metal, NymbraCore, NymbraInput |
 | `NymbraCheck` | The test harness and suites. | NymbraCore, NymbraInput |
@@ -286,7 +286,7 @@ ADR-0001.
 | Emulation, end to end | `--screen-test` feeds real shell output through the parser in CI |
 | Shell integration | Unit tests on the generated files and the parser, plus `--shell-integration-test` against a real zsh |
 | Attention: is a finished command worth announcing, and how long did it take | Unit tests on `CommandAttention`/`CommandTimer`, plus `--notify-test` against a real zsh for the wiring — the decision is pure, the delivery is not testable at all, and both ends of a click are values a test can hand back and forth |
-| Reopening tabs, splits and folders after a relaunch | Unit tests on `Session` (round trip, and the files it refuses), plus `--tabs-test`, where a second controller reopens what the first one saved, without unread dots |
+| Reopening windows in place, with their tabs, splits and folders, after a relaunch | Unit tests on `Session` (round trip, and the files it refuses), plus `--tabs-test`, where a second controller reopens what the first one saved, without unread dots |
 | The command timeline: what is kept, what a search finds, and that it survives a relaunch | Unit tests on `CommandTimeline` (cap, order, text and folder search, status filter, missing and corrupt files), plus `--timeline-test` against a real zsh for the marks reaching the record and the file being read back |
 | Menu bar | `--menu-test` prints the menu and its key equivalents |
 | Command palette | `--palette-test`, driving it with real key events: a text field's own `keyDown` never sees an arrow while the field is being edited, so the keys have to be sent the way the application sends them |

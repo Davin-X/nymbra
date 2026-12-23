@@ -139,4 +139,40 @@ func selectionSuite(_ h: Harness) {
         let all = Selection.all(of: t.screen)
         h.equal(all.text(in: t.screen), "", "Select All on an empty screen copies nothing")
     }
+
+    // MARK: Links
+
+    do {
+        let term = Term(rows: 4, cols: 50)
+        term.feed("see (https://a.io/x_(y)?q=1). \u{4E16}http://b.io\r\nfile:///etc/passwd ssh://c.io\r\n│https://d.io│")
+        h.equal(term.screen.link(row: 0, col: 5)?.absoluteString, "https://a.io/x_(y)?q=1",
+                "a link keeps its own brackets and drops the sentence's")
+        h.equal(term.screen.link(row: 0, col: 26)?.absoluteString, "https://a.io/x_(y)?q=1", "a link's last cell opens it")
+        h.expect(term.screen.link(row: 0, col: 27) == nil, "the bracket after a link is not the link")
+        h.expect(term.screen.link(row: 0, col: 1) == nil, "text before a link is not the link")
+        h.equal(term.screen.link(row: 0, col: 32)?.absoluteString, "http://b.io", "a wide character does not shift a link")
+        h.expect(term.screen.link(row: 1, col: 3) == nil && term.screen.link(row: 1, col: 22) == nil,
+                 "only web addresses open")
+        h.equal(term.screen.link(row: 2, col: 4)?.absoluteString, "https://d.io", "a drawn frame is not part of a link")
+        h.expect(term.screen.link(row: 3, col: 39) == nil, "a blank row has no link")
+    }
+    do {
+        let term = Term(rows: 3, cols: 10)
+        term.feed("https://long.io/path/end\r\nnext")
+        for row in 0..<3 {
+            h.equal(term.screen.link(row: row, col: 1, scrollOffset: 1)?.absoluteString, "https://long.io/path/end",
+                    "a wrapped link opens whole from row \(row), history included")
+        }
+        let exact = Term(rows: 3, cols: 10)
+        exact.feed("http://a.b\r\nnext")
+        h.equal(exact.screen.link(row: 0, col: 0)?.absoluteString, "http://a.b",
+                "a link that just fits does not take the next line")
+    }
+
+    // MARK: Dropped files
+
+    h.equal(Screen.shellWords(["/tmp/a b", "/tmp/$(x)'é"]), "/tmp/a\\ b /tmp/\\$\\(x\\)\\'é ",
+            "dropped paths are escaped for the shell")
+    h.expect(Screen.shellWords(["/tmp/a\nrm"]) == nil, "a file name with a line break is refused")
+    h.expect(Screen.shellWords([]) == nil, "a drop with no files types nothing")
 }

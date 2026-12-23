@@ -167,8 +167,8 @@ final class AppController: NSObject {
             }
         }
         if let saved { window.restoreTabs(of: saved) }
-        // Every window is made in the centre, where it would hide the last one.
-        if let last = windows.last?.window {
+        // A window with no saved place is made in the centre, where it would hide the last one.
+        if saved?.frame == nil, let last = windows.last?.window {
             window.window.cascadeTopLeft(from: last.cascadeTopLeft(from: .zero))
         }
         windows.append(window)
