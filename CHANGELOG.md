@@ -9,10 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Quitting and reopening Nymbra brings back your windows, tabs, tab names, splits
-  and folders, each with a new shell. Commands that were running, scrollback, and
-  window size and position are not restored. The list is kept in `session.json`
+- Quitting and reopening Nymbra brings back your windows, their size and position,
+  tabs, tab names, splits and folders, each with a new shell. Commands that were
+  running and scrollback are not restored. The list is kept in `session.json`
   in Nymbra's support folder.
+- ⌘-click opens a web address in the output (`http` and `https`), also when it
+  wraps over several lines or a full-screen program has the mouse.
+- Dropping files or folders on a terminal types their paths, escaped for the shell.
 
 ### Changed
 

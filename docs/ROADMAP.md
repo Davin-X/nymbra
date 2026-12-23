@@ -55,7 +55,7 @@ visible rather than discovered later.
 
 | Requirement | State | Milestone |
 |---|---|---|
-| Copy/paste | ✅ selection (click, word, line, drag), Cmd+C and Cmd+V with bracketed paste | — |
+| Copy/paste | ✅ ⌘-click opens web addresses, dropped files type their paths, selection (click, word, line, drag), Cmd+C and Cmd+V with bracketed paste | — |
 | Scrollback buffer | ✅ 10 000 lines, scrolled with the wheel or trackpad; typing returns to the live screen | — |
 | Search in scrollback | ✅ a find bar (`⌘F`) over the terminal — query, match count, match case, whole word, regular expression, `↑` `↓`, `×` — with next/previous, `Invalid regex` reported rather than passed off as no matches, the query following the focused tab, and matches highlighted both in the live screen and in history; the matching is the model's and is asserted there (`FindSuite`: the three options, word boundaries, patterns that do not compile, and cells rather than characters), while the highlight is asserted by the pixels the view draws (`--find-test`), because a highlight nobody can see is invisible to every other kind of test. A match broken across a soft wrap is not found yet: the matcher reads one row at a time | M3 |
 | Tabs and split panes | ✅ tabs are drawn by Nymbra rather than `NSTabView` — chips from the left edge in the order they were opened, a `×` on each (closing that tab without moving the person into it), the `+` after the last of them, the terminal filling the window below, right-click for tab actions, drag to reorder; the geometry is asserted from the frames (`--tabs-test`: strip, host, order, `+`, `×`) because "the tabs are on screen where they say they are" is not a claim a unit test can make. A strip with more tabs than fit scrolls horizontally — `NSScrollView` with a chip container as its document view, `+` fixed at the right edge, trackpad scrolling native | M1.x (P0) |
@@ -307,7 +307,7 @@ code, and Command History shows it. Fully local; no network calls.
 
 **Scope**
 - PTY host that outlives the window, so a crash or quit does not kill work
-- Restore tabs, splits and working directories on relaunch — landed: the open
+- Restore window frames, tabs, splits and working directories on relaunch — landed: the open
   windows are kept in `session.json`, saved on quit and at most ten seconds
   behind for a crash, and each pane reopens with a new shell in its folder
 - Restore scrollback on relaunch

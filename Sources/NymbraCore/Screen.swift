@@ -123,6 +123,22 @@ public final class Screen {
         return Array("\u{1B}[200~".utf8) + bytes.filter { $0 != 0x1B } + Array("\u{1B}[201~".utf8)
     }
 
+    /// File paths as words a shell reads back unchanged, or `nil` when a name
+    /// holds a control character: a line break there could run what follows it.
+    public static func shellWords(_ paths: [String]) -> String? {
+        guard !paths.isEmpty, !paths.contains(where: {
+            $0.unicodeScalars.contains { $0.properties.generalCategory == .control }
+        }) else { return nil }
+        // The space after each lets the next word be typed straight away.
+        return paths.map { path in
+            path.unicodeScalars.map { scalar in
+                let plain = !scalar.isASCII || scalar.properties.isAlphabetic
+                    || ("0"..."9").contains(scalar) || "/._-+,:@%".unicodeScalars.contains(scalar)
+                return plain ? String(scalar) : "\\\(scalar)"
+            }.joined() + " "
+        }.joined()
+    }
+
     /// What to show before a paste that has a line break, or `nil` to paste straight away.
     /// A full-screen program is an editor or pager, where many lines are expected.
     public func pastePreview(_ text: String) -> String? {
@@ -1273,6 +1289,58 @@ public final class Screen {
         if absolute < scrollback.count { return scrollback[absolute] }
         let row = absolute - scrollback.count
         return Array(grid[(row * cols)..<((row + 1) * cols)])
+    }
+
+    /// Whether a line carries on from the one above it.
+    private func continuesLine(_ absolute: Int) -> Bool {
+        guard absolute > 0, absolute < scrollback.count + rows else { return false }
+        if absolute >= scrollback.count { return softWrapped[absolute - scrollback.count] }
+        // shortcut: history does not record wraps, so a full line counts as one; store the flag there if links join wrongly.
+        return scrollback[absolute - 1].last.map { !$0.isBlank || $0.isWideContinuation } ?? false
+    }
+
+    /// The web address under a cell of the viewport, followed across wrapped rows.
+    ///
+    /// Only `http` and `https`: the text is whatever a program printed, and other
+    /// schemes can make other applications act.
+    public func link(row: Int, col: Int, scrollOffset: Int = 0) -> URL? {
+        let clicked = viewportFirstRow(scrollOffset: scrollOffset) + row
+        guard row >= 0, row < rows, col >= 0 else { return nil }
+        var first = clicked
+        while continuesLine(first) { first -= 1 }
+        var last = clicked
+        while continuesLine(last + 1) { last += 1 }
+
+        var text = ""
+        var length = 0
+        var target = 0
+        for index in first...last {
+            for (column, cell) in line(index).enumerated() where !cell.isWideContinuation {
+                if index < clicked || (index == clicked && column <= col) { target = length }
+                text += cell.text
+                length += cell.text.utf16.count
+            }
+        }
+        // Box-drawing characters are the frame a program drew around the address.
+        let pattern = "https?://[^\\s<>\"'`\\x{2500}-\\x{257F}]+"
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return nil }
+        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let range = Range(match.range, in: text) else { continue }
+            var address = String(text[range])
+            // Punctuation at the end belongs to the sentence, and so does a
+            // bracket that was not opened inside the address.
+            while let end = address.last {
+                let opener: Character? = [")": "(", "]": "[", "}": "{"][end]
+                let unopened = opener.map { open in
+                    address.filter { $0 == end }.count > address.filter { $0 == open }.count
+                } ?? false
+                guard unopened || ".,;:!?".contains(end) else { break }
+                address.removeLast()
+            }
+            let start = match.range.location
+            if (start..<(start + address.utf16.count)).contains(target) { return URL(string: address) }
+        }
+        return nil
     }
 
     /// Where a viewport that was `scrollOffset` lines up into history should be

@@ -33,6 +33,8 @@ func runRestoreTest(configuration: Configuration) -> Bool {
     let moved = wait(10) { window.session.tabs[0].directories.values.contains("/usr/lib") }
     let secondTab = window.newTab()
     window.selectPreviousTab()
+    window.window.setFrame(NSRect(x: 120, y: 130, width: 700, height: 450), display: false)
+    let frame = window.window.frame
     let saved = window.session
     before.saveSession()
     window.window.close()
@@ -58,6 +60,7 @@ func runRestoreTest(configuration: Configuration) -> Bool {
         return false
     }
     let same = wait(10) { restored.session == saved }
+    let placed = restored.window.frame == frame && frame.size == NSSize(width: 700, height: 450)
     // Long enough for the background tab's shell to print its first prompt.
     _ = wait(2) { false }
     let quietTabs = restored.tabBar.tabs.allSatisfy { !restored.isUnread($0.identifier) }
@@ -65,10 +68,20 @@ func runRestoreTest(configuration: Configuration) -> Bool {
     let another = after.makeWindow()
     let apart = another.map { $0.window.frame.origin != restored.window.frame.origin } ?? false
     another?.window.close()
+    // Saved on a monitor that is gone.
+    var gone = saved
+    gone.frame = NSRect(x: 90_000, y: 90_000, width: 700, height: 450)
+    let stray = after.makeWindow(restoring: gone)
+    let rescued = stray.map { window in
+        window.window.frame.size == NSSize(width: 700, height: 450)
+            && NSScreen.screens.contains { $0.frame.contains(window.window.frame) }
+    } ?? false
+    stray?.window.close()
     restored.window.close()
 
-    let ok = moved && secondTab && saved.tabs.count == 2 && kept && same && quietTabs && splits && apart
-    print("restore-test\tmoved=\(flag(moved)) tabs=\(saved.tabs.count) same=\(flag(same)) "
-        + "undotted=\(flag(quietTabs)) splits=\(flag(splits)) kept=\(flag(kept)) apart=\(flag(apart)) \(ok ? "ok" : "FAIL")")
+    let ok = moved && secondTab && saved.tabs.count == 2 && kept && same && placed && quietTabs && splits && apart && rescued
+    print("restore-test\tmoved=\(flag(moved)) tabs=\(saved.tabs.count) same=\(flag(same)) placed=\(flag(placed)) "
+        + "undotted=\(flag(quietTabs)) splits=\(flag(splits)) kept=\(flag(kept)) apart=\(flag(apart)) "
+        + "rescued=\(flag(rescued)) \(ok ? "ok" : "FAIL")")
     return ok
 }
