@@ -37,6 +37,21 @@ func runRestoreTest(configuration: Configuration) -> Bool {
     before.saveSession()
     window.window.close()
 
+    // A launch on which no shell will start must leave the file for the next one.
+    let previous = ProcessInfo.processInfo.environment["NYMBRA_SPAWN"]
+    setenv("NYMBRA_SPAWN", "/no/such/helper", 1)
+    let dismissAlerts = Timer(timeInterval: 0.1, repeats: true) { _ in
+        if NSApp.modalWindow != nil { NSApp.abortModal() }
+    }
+    RunLoop.main.add(dismissAlerts, forMode: .common)
+    let broken = AppController(configuration: quiet)
+    let failed = broken.start(session: url) == nil
+    broken.saveSession()
+    dismissAlerts.invalidate()
+    if let previous { setenv("NYMBRA_SPAWN", previous, 1) } else { unsetenv("NYMBRA_SPAWN") }
+    let kept = failed && (try? JSONDecoder().decode(Session.self, from: Data(contentsOf: url)))
+        == Session(windows: [saved])
+
     let after = AppController(configuration: quiet)
     guard let restored = after.start(session: url) else {
         print("restore-test\tFAIL: nothing restored")
@@ -47,10 +62,13 @@ func runRestoreTest(configuration: Configuration) -> Bool {
     _ = wait(2) { false }
     let quietTabs = restored.tabBar.tabs.allSatisfy { !restored.isUnread($0.identifier) }
     let splits = restored.split(.stacked) && restored.layout.count == 3
+    let another = after.makeWindow()
+    let apart = another.map { $0.window.frame.origin != restored.window.frame.origin } ?? false
+    another?.window.close()
     restored.window.close()
 
-    let ok = moved && secondTab && saved.tabs.count == 2 && same && quietTabs && splits
+    let ok = moved && secondTab && saved.tabs.count == 2 && kept && same && quietTabs && splits && apart
     print("restore-test\tmoved=\(flag(moved)) tabs=\(saved.tabs.count) same=\(flag(same)) "
-        + "undotted=\(flag(quietTabs)) splits=\(flag(splits)) \(ok ? "ok" : "FAIL")")
+        + "undotted=\(flag(quietTabs)) splits=\(flag(splits)) kept=\(flag(kept)) apart=\(flag(apart)) \(ok ? "ok" : "FAIL")")
     return ok
 }

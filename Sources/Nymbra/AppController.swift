@@ -66,8 +66,15 @@ final class AppController: NSObject {
         AppMenu.install(controller: self, configuration: configuration)
         installNotifications()
         guard let url else { return makeWindow() }
+        let saved = Session.take(from: url) ?? Session(windows: [])
+        for window in saved.windows { makeWindow(restoring: window) }
+        // A shell that would not start left tabs out. Put the whole list back for
+        // the next launch, and save nothing over it in this one.
+        guard windows.map(\.tabCount) == saved.windows.map(\.tabs.count) else {
+            write(saved, to: url)
+            return windows.last ?? makeWindow()
+        }
         sessionURL = url
-        for window in Session.take(from: url)?.windows ?? [] { makeWindow(restoring: window) }
         // Quitting saves too; this is for a crash, which gives no notice.
         // shortcut: a crash loses up to 10 s of changes, or the whole session just after launch; save on change if that bites.
         Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
@@ -81,11 +88,17 @@ final class AppController: NSObject {
         guard let sessionURL else { return }
         let session = Session(windows: windows.filter { !$0.isClosed }.map(\.session))
         guard session != savedSession else { return }
+        if write(session, to: sessionURL) { savedSession = session }
+    }
+
+    @discardableResult
+    private func write(_ session: Session, to url: URL) -> Bool {
         do {
-            try session.save(to: sessionURL)
-            savedSession = session
+            try session.save(to: url)
+            return true
         } catch {
             FileHandle.standardError.write(Data("nymbra: open tabs not saved: \(error)\n".utf8))
+            return false
         }
     }
 
@@ -154,6 +167,10 @@ final class AppController: NSObject {
             }
         }
         if let saved { window.restoreTabs(of: saved) }
+        // Every window is made in the centre, where it would hide the last one.
+        if let last = windows.last?.window {
+            window.window.cascadeTopLeft(from: last.cascadeTopLeft(from: .zero))
+        }
         windows.append(window)
         showUpdate(in: window)
         window.makeKeyAndOrderFront()
