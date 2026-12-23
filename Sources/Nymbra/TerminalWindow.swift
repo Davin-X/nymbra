@@ -90,7 +90,10 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
     var layout: PaneLayout { tabs[focusedTab]!.layout }
     var focusedPane: PaneID { tabs[focusedTab]!.focusedPane }
 
-    init(configuration: Configuration, timeline: CommandTimeline? = nil) throws {
+    /// With `saved`, the first tab is that window's first one; `restoreTabs`
+    /// makes the rest, once a shell that will not start has someone to tell.
+    init(configuration: Configuration, timeline: CommandTimeline? = nil,
+         restoring saved: Session.Window? = nil) throws {
         self.configuration = configuration
         self.timeline = timeline
         self.focusedTab = TerminalWindow.firstTab
@@ -195,7 +198,7 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
         findSearchField.delegate = self
 
         let first = TerminalWindow.firstTab
-        let tab = try TerminalTab(configuration: configuration)
+        let tab = try TerminalTab(configuration: configuration, restoring: saved?.tabs.first)
         tabs[first] = tab
         attach(tab, id: first)
         // The window is laid out *before* the first tab is shown. A container
@@ -230,15 +233,36 @@ final class TerminalWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSS
     /// A new tab: a fresh full-window shell alongside the existing tabs.
     @discardableResult
     func newTab() -> Bool {
+        // A new tab opens where the person is, which is what every terminal
+        // with a notion of "where" does.
+        addTab(workingDirectory: tabs[focusedTab]?.currentDirectory)
+    }
+
+    /// The rest of a restored window's tabs, and the one that was in front.
+    func restoreTabs(of saved: Session.Window) {
+        for tab in saved.tabs.dropFirst() {
+            // One shell that will not start is one alert, not one per tab.
+            guard addTab(restoring: tab) else { break }
+        }
+        let ids = tabIDs
+        selectTab(ids[min(max(saved.selected, 0), ids.count - 1)])
+    }
+
+    /// What a relaunch needs to make this window again.
+    var session: Session.Window {
+        let ids = tabIDs
+        return Session.Window(tabs: ids.compactMap { tabs[$0]?.session },
+                              selected: ids.firstIndex(of: focusedTab) ?? 0)
+    }
+
+    private func addTab(workingDirectory: String? = nil, restoring saved: Session.Tab? = nil) -> Bool {
         let id = TabID(nextTabID)
         nextTabID += 1
 
         let tab: TerminalTab
         do {
-            // A new tab opens where the person is, which is what every terminal
-            // with a notion of "where" does.
             tab = try TerminalTab(configuration: configuration,
-                                  workingDirectory: tabs[focusedTab]?.currentDirectory)
+                                  workingDirectory: workingDirectory, restoring: saved)
         } catch {
             onSpawnFailure?(error)
             return false

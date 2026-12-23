@@ -6,9 +6,8 @@ final class TerminalTab {
     private(set) var panes: [PaneID: Pane] = [:]
     private(set) var layout: PaneLayout
     private(set) var focusedPane: PaneID
-    private static let firstPane = PaneID(0)
     private var configuration: Configuration
-    private var nextPaneID = TerminalTab.firstPane.raw + 1
+    private var nextPaneID: Int
     var focusedView: TermView? { panes[focusedPane]?.view }
 
     /// The strip's chip for this tab, so it can name itself.
@@ -44,26 +43,51 @@ final class TerminalTab {
     /// Where the focused pane's shell is, for a new tab or split to start in.
     var currentDirectory: String? { panes[focusedPane]?.terminal.currentDirectory }
 
-    /// The directory the first shell starts in; `nil` is the default.
-    private let initialDirectory: String?
+    /// A restored tab nobody has typed in yet. All it can print is its shells'
+    /// first prompts, which are not news.
+    private var isUntouched: Bool
 
-    init(configuration: Configuration, workingDirectory: String? = nil) throws {
-        self.initialDirectory = workingDirectory
+    /// What a relaunch needs to make this tab again.
+    var session: Session.Tab {
+        var directories: [Int: String] = [:]
+        for (id, pane) in panes { directories[id.raw] = pane.terminal.currentDirectory }
+        return Session.Tab(title: customTitle, root: layout.root,
+                           focused: focusedPane, directories: directories)
+    }
+
+    /// A tab with one shell in `workingDirectory` (`nil` is the default folder),
+    /// or the panes and folders of a `saved` one.
+    init(configuration: Configuration, workingDirectory: String? = nil,
+         restoring saved: Session.Tab? = nil) throws {
         self.configuration = configuration
-        let first = TerminalTab.firstPane
-        self.layout = PaneLayout(first)
-        self.focusedPane = first
+        let layout = saved?.layout ?? PaneLayout(PaneID(0))
+        let ids = layout.panes
+        self.layout = layout
+        self.focusedPane = ids.first { $0 == saved?.focused } ?? ids[0]
+        self.nextPaneID = (ids.map(\.raw).max() ?? 0) + 1
+        self.isUntouched = saved != nil
+        self.customTitle = saved?.title
         let frame = NSRect(x: 0, y: 0, width: 1000, height: 640)
         self.container = PaneContainerView(frame: frame)
         container.dividerColour = Theme(configuration).divider
         container.onDividerMoved = { [weak self] divider, position in
             self?.moveDivider(divider, to: position)
         }
-        let firstPane = try makePane(id: first, workingDirectory: initialDirectory)
-        panes[first] = firstPane
+        do {
+            for id in ids {
+                panes[id] = try makePane(id: id, workingDirectory: saved?.directories[id.raw]
+                    ?? workingDirectory)
+            }
+        } catch {
+            for pane in panes.values { pane.terminal.terminate() }
+            throw error
+        }
         applyLayout()
-        firstPane.terminal.resize(firstPane.view.grid)
-        firstPane.terminal.start()
+        for pane in panes.values {
+            pane.terminal.resize(pane.view.grid)
+            pane.terminal.start()
+        }
+        if ids.count > 1 { focus(focusedPane) }
         updateTitle()
     }
 
@@ -80,7 +104,10 @@ final class TerminalTab {
                             screen: terminal.screen,
                             configuration: configuration)
         let pane = Pane(id: id, terminal: terminal, view: view)
-        view.onInput = { [weak terminal] bytes in terminal?.send(bytes) }
+        view.onInput = { [weak self, weak terminal] bytes in
+            self?.isUntouched = false
+            terminal?.send(bytes)
+        }
         view.onResize = { [weak terminal] size in terminal?.resize(size) }
         view.onFocus = { [weak self] in self?.focus(id) }
         view.onFindCancel = { [weak self, weak view] in
@@ -237,7 +264,7 @@ final class TerminalTab {
     /// window's to know — the same reason the window, not the tab, owns the
     /// window's title.
     private func noteOutput() {
-        guard let id = stripItem?.identifier else { return }
+        guard !isUntouched, let id = stripItem?.identifier else { return }
         host?.tabDidReceiveOutput(id)
     }
 

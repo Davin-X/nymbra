@@ -27,7 +27,7 @@
 
 Nymbra is the terminal you leave open all day. It knows which folder each tab is in and what is running there, tells you when a long command finishes in a tab you aren't looking at, and stays out of the way the rest of the time. It is a single native app built only on Apple's frameworks, so there is nothing else to install and nothing phoning home.
 
-> **Status: 0.2.0, early.** Nymbra runs your login shell, full-screen programs like vim, htop and lazygit, tabs and splits, and search. It is not yet a full replacement for iTerm2 or Ghostty: session restore and a Metal renderer are still to come. See the [roadmap](#roadmap).
+> **Status: 0.3.0, early.** Nymbra runs your login shell, full-screen programs like vim, htop and lazygit, tabs and splits, and search. It is not yet a full replacement for iTerm2 or Ghostty: a Metal renderer and jobs that keep running after you quit are still to come. See the [roadmap](#roadmap).
 
 ## Contents
 
@@ -182,7 +182,7 @@ Loading never fails. A missing file means the defaults, a broken one means the d
 
 ## Privacy
 
-There is no account and no analytics. The only request Nymbra makes is to GitHub, asking for the newest release (`https://api.github.com/repos/Davin-X/nymbra/releases/latest`): at most once every 24 hours while it runs, and whenever you choose **Nymbra → Check for Updates…**. GitHub sees your IP address and the usual request headers: the app's name and build number, the versions of macOS's network library and of Darwin (its core), and your preferred languages. No settings, commands or files are sent. A newer release only shows **↓ Update** under the tabs; nothing is downloaded or installed for you. The time and result of the last check are kept in `update-check.json` in Nymbra's support folder. To stop the daily check, turn off **Settings → Behavior → Check for updates daily**. It reads its settings file and runs the shell you ask for. With shell integration on, it also saves your last 1,000 commands, with their folder, exit status and duration, as plain text in `timeline.json` beside the settings file (by default `~/Library/Application Support/Nymbra/`). A command that starts with a space is not saved. Delete the file while Nymbra is closed to clear the history. The one optional extra is the system notification for a finished command, which stays on your Mac.
+There is no account and no analytics. The only request Nymbra makes is to GitHub, asking for the newest release (`https://api.github.com/repos/Davin-X/nymbra/releases/latest`): at most once every 24 hours while it runs, and whenever you choose **Nymbra → Check for Updates…**. GitHub sees your IP address and the usual request headers: the app's name and build number, the versions of macOS's network library and of Darwin (its core), and your preferred languages. No settings, commands or files are sent. A newer release only shows **↓ Update** under the tabs; nothing is downloaded or installed for you. The time and result of the last check are kept in `update-check.json` in Nymbra's support folder. To stop the daily check, turn off **Settings → Behavior → Check for updates daily**. It reads its settings file and runs the shell you ask for. With shell integration on, it also saves your last 1,000 commands, with their folder, exit status and duration, as plain text in `timeline.json` beside the settings file (by default `~/Library/Application Support/Nymbra/`). A command that starts with a space is not saved. Delete the file while Nymbra is closed to clear the history. So it can reopen them next time, Nymbra keeps your open tabs, their names, splits and folders in `session.json` in its support folder; what ran or was printed in them is not in it. The one optional extra is the system notification for a finished command, which stays on your Mac.
 
 ## Build from source
 
@@ -258,7 +258,7 @@ The full picture, including the threading model and invariants, is in [docs/ARCH
 | M2 | Settings, palettes, select and copy | ✅ done |
 | M3 | Search, reflow, mouse, input methods, synchronized output | ✅ done · Metal renderer next |
 | M4 | Shell integration, notifications, folder-aware titles | 🔨 zsh done · command history (⌘⇧H) · bash and fish next |
-| M5 | Sessions that outlive the window | planned |
+| M5 | Sessions that outlive the window | 🔨 tabs, splits and folders reopen · running jobs and scrollback next |
 | M6 | Signed, notarized release and updater | 🔨 bundle and icon done · signing next |
 
 Full plan and acceptance criteria: [docs/ROADMAP.md](docs/ROADMAP.md). What changed in each version: [CHANGELOG.md](CHANGELOG.md).

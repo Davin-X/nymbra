@@ -147,6 +147,13 @@ Command names: `copy`, `paste`, `selectAll`, `clearBuffer`, `settings`,
 |-----|------|---------|-------|
 | `path` | string\|null | `null` | `$SHELL`, then `/bin/zsh`. Must be an absolute path or it is ignored |
 
+## Open tabs
+
+Not a setting: Nymbra keeps the open windows' tabs, tab names, splits and folders
+in `session.json` in its support folder and reopens them at the next launch, each
+pane with a new shell. To start with one empty tab, close every window before
+quitting, or delete the file while Nymbra is closed.
+
 ## Example
 
 ```json

@@ -65,7 +65,7 @@ visible rather than discovered later.
 | Command palette | ✅ searchable commands, keyboard navigation, and live shortcut labels, driven in the proof with the key events a person sends (`--palette-test`) | M3 |
 | Shell integration: prompt/command boundaries, notifications | ✅ `OSC 133` marks (`A`/`B`/`C`/`D` with the exit status) parse into `ShellMark` events; a bundled zsh integration emits `A`/`C`/`D`, `behaviour.shellIntegration` (a switch in Settings → Behavior) turns it on, and a long command that finished in a tab you were not looking at is announced (`behaviour.notifyAfterSeconds`) and brings that tab forward when clicked, and `C` carries the command line as it was typed. The generated startup files use the user's actual `ZDOTDIR` (or `$HOME`) to find their startup files, captured at Nymbra launch time via `NYMBRA_USER_ZDOTDIR`. `B`, bash and fish remain | M4 |
 | Per-tab unread badge | ✅ a tab marks itself with a dot when it prints in the background, cleared by looking at it — which already covers a finished command, since the shell draws a new prompt when one ends | M4 |
-| Session recovery/persistence | ❌ | M5 |
+| Session recovery/persistence | 🔨 tabs, splits and folders reopen; running jobs and scrollback do not | M5 |
 | Colour legibility for program-chosen colours | ✅ `Palette.readable` lifts any foreground below 4.5:1 | — |
 
 `Scripts/emulation-checks.sh` asserts the emulation rows above end to end, on a
@@ -303,11 +303,14 @@ Nymbra loads the integration itself instead of adding a line to your dotfiles.
 notification fires, and the command is recorded in the timeline with its exit
 code, and Command History shows it. Fully local; no network calls.
 
-### M5 — Sessions 🔜
+### M5 — Sessions ⏳
 
 **Scope**
 - PTY host that outlives the window, so a crash or quit does not kill work
-- Restore tabs, splits, working directories and scrollback on relaunch
+- Restore tabs, splits and working directories on relaunch — landed: the open
+  windows are kept in `session.json`, saved on quit and at most ten seconds
+  behind for a crash, and each pane reopens with a new shell in its folder
+- Restore scrollback on relaunch
 
 **Acceptance:** `kill -9` the app during a build; relaunch and find the build
 still running with its output intact.

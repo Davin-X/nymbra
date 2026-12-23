@@ -51,15 +51,42 @@ final class AppController: NSObject {
         super.init()
     }
 
-    /// Install the menu bar and put the first window up.
+    /// Where the open tabs are remembered. `nil` in the proofs, which must not
+    /// open or overwrite the real ones.
+    private var sessionURL: URL?
+    private var savedSession: Session?
+
+    /// Install the menu bar and put the first window up, or the windows that were
+    /// open last time when given the file that remembers them.
     ///
     /// Returns the window, because the caller that has just installed a menu bar
     /// has nothing else to reach for, and a test wants to click about in it.
     @discardableResult
-    func start() -> TerminalWindow? {
+    func start(session url: URL? = nil) -> TerminalWindow? {
         AppMenu.install(controller: self, configuration: configuration)
         installNotifications()
-        return makeWindow()
+        guard let url else { return makeWindow() }
+        sessionURL = url
+        for window in Session.take(from: url)?.windows ?? [] { makeWindow(restoring: window) }
+        // Quitting saves too; this is for a crash, which gives no notice.
+        // shortcut: a crash loses up to 10 s of changes, or the whole session just after launch; save on change if that bites.
+        Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            self?.saveSession()
+        }
+        return windows.last ?? makeWindow()
+    }
+
+    /// Remember the open windows, if they changed since the last time.
+    func saveSession() {
+        guard let sessionURL else { return }
+        let session = Session(windows: windows.filter { !$0.isClosed }.map(\.session))
+        guard session != savedSession else { return }
+        do {
+            try session.save(to: sessionURL)
+            savedSession = session
+        } catch {
+            FileHandle.standardError.write(Data("nymbra: open tabs not saved: \(error)\n".utf8))
+        }
     }
 
     /// Listen for clicks on the notifications a finished command posts.
@@ -102,12 +129,13 @@ final class AppController: NSObject {
     /// spawned before AppKit started — which is why there was no "New Window" to
     /// speak of, and why closing the last window was a dead end.
     @discardableResult
-    func makeWindow() -> TerminalWindow? {
+    func makeWindow(restoring saved: Session.Window? = nil) -> TerminalWindow? {
         discardClosedWindows()
 
         let window: TerminalWindow
         do {
-            window = try TerminalWindow(configuration: configuration, timeline: timeline)
+            window = try TerminalWindow(configuration: configuration, timeline: timeline,
+                                        restoring: saved)
         } catch {
             cannotStartShell(error)
             return nil
@@ -125,6 +153,7 @@ final class AppController: NSObject {
                 self?.performPaletteCommand(command)
             }
         }
+        if let saved { window.restoreTabs(of: saved) }
         windows.append(window)
         showUpdate(in: window)
         window.makeKeyAndOrderFront()

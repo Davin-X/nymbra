@@ -52,7 +52,7 @@ somebody would otherwise check by eye. `make check` runs them all.
 | `make screen-test` | Real output fed through the parser leaves the expected screen |
 | `make resize-test` | The view and the shell agree on the grid, and no size is not a size |
 | `make window-test` | Closing a window gives a working shell back, and the floor under the window is right |
-| `make tabs-test` | The strip's geometry, per-tab close buttons, reordering, and independent shells |
+| `make tabs-test` | The strip's geometry, per-tab close buttons, reordering, independent shells, and reopening them after a relaunch |
 | `make location-test` | Tab and window titles follow the shell's folder and foreground program, and the path bar says so |
 | `make input-test` | Input methods compose before they commit, and synchronized output holds a frame |
 | `make palette-test` | The command palette, driven with real key events |
